@@ -6,9 +6,11 @@ Zero-dependency, composable ESM building blocks for ReAI customer sites on Cloud
 
 - **Shared (this SDK — pure plumbing, zero DOM selectors):**
   - `ReaiSiteClient` (`../reai-site-client/client.mjs`): typed Site API v1 client.
-  - `ReaiPublicApiClient` & `verifyWebhookHmac` (`public-api-client.mjs`): typed `/api/*` backend client for Worker integrations (e.g. memberships, subscriptions, customers, bookings, invoices) with `Authorization: Bearer` auth, `AbortSignal.timeout`, safe retries, and HMAC webhook verification.
+  - `ReaiPublicApiClient`, `createPublicApiClientFromEnv`, `verifyWebhookHmac` (`public-api-client.mjs`): typed `/api/*` backend client for Worker integrations (memberships, subscriptions, customers, bookings, invoices) with `Authorization: Bearer`, optional `X-Tenant-Id`, `redirect: "manual"`, `AbortSignal.timeout`, safe retries, `{ items, hasNext }` `paginate()` generator, and constant-time HMAC-SHA256 webhook verification.
   - `createIsolatedSiteCache` & `deriveCacheScope` (`worker-cache.mjs`): SHA-256 tenant-isolated `caches.default` + ETag/SWR/stale-if-error + safe `waitUntil`.
   - `applySecurityHeaders`, `handleCanonicalRedirect`, `handleWorkersDevRobots` (`worker-security.mjs`): HSTS, CSP, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `*.workers.dev` `noindex`, `www -> apex` redirects.
+  - `htmlResponse`, `jsonResponse`, `withAssetHeaders` (`worker-response.mjs`): secure HTML/JSON/ASSETS response builders.
+  - `escapeHtml`, `escapeJsonLd`, `buildSitemapXml` (`worker-html.mjs`): XSS-safe HTML/JSON-LD escaping and XML sitemap builder.
   - `isCheckoutEnabled`, `isSameOriginRequest`, `assertSafeCheckoutUrl` (`worker-checkout.mjs`): checkout safety guards.
   - `verifyTurnstileToken` (`worker-turnstile.mjs`): fail-closed Turnstile verification.
   - `handleAnalyticsIngest` (`worker-analytics.mjs`): `/reai/analytics` proxy with `*.workers.dev` 204 suppression.
@@ -19,14 +21,14 @@ Zero-dependency, composable ESM building blocks for ReAI customer sites on Cloud
 
 ## Distribution via GitHub Releases (no npm registry needed)
 
-Each release tag `sdk-vX.Y.Z` on `beint-no/reai-site-examples` attaches an immutable `reai-site-sdk-vX.Y.Z.tar.gz` archive containing `packages/reai-site-sdk/`, `packages/reai-site-client/`, `packages/reai-site-lint/`, and a `sdk-manifest.json` with SHA-256 checksums:
+Each release tag `sdk-vX.Y.Z` on `beint-no/reai-site-examples` attaches an immutable `reai-site-sdk-vX.Y.Z.tar.gz` archive + `.sha256` checksum containing `packages/reai-site-sdk/`, `packages/reai-site-client/`, `packages/reai-site-lint/`, and `sdk-manifest.json`:
 
 ```bash
 # Build release archive locally:
-node tools/build-sdk-release.mjs
+npm run build:sdk-release
 
-# Vendor or upgrade a site to a pinned GitHub Release:
-curl -fsSL https://github.com/beint-no/reai-site-examples/releases/download/sdk-v1.0.0/reai-site-sdk-v1.0.0.tar.gz | tar -xz
+# Install or upgrade any site with SHA-256 verification:
+node tools/sync-sdk.mjs --version 1.1.0 --dir /path/to/site
 ```
 
-Never edit files inside `packages/reai-site-sdk/` directly in a customer site repo — pass options/callbacks from your site's `worker.js` or `store.js`, or upstream improvements to `beint-no/reai-site-examples` and bump the release version.
+Never edit files inside `packages/reai-site-sdk/` directly in a customer site repo (`sdk/manifest-integrity` enforces checksum integrity against `sdk-manifest.json`) — pass options/callbacks from your site's `worker.js` or `store.js`, or upstream improvements to `beint-no/reai-site-examples` and bump the release version.

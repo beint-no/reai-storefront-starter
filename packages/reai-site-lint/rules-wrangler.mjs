@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 /** @param {string} key */
 function isSecretVarName(key) {
@@ -195,6 +196,59 @@ export function wranglerAndStructureRules() {
               file: w.relPath,
               message: `wrangler main entrypoint "${w.main}" does not exist on disk`,
               hint: `fix "main" in ${w.relPath} or restore the missing Worker file`,
+            });
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "sdk/manifest-integrity",
+      severity: "error",
+      description: "Verify vendored @reai/site-sdk files match their sdk-manifest.json SHA-256 checksums (prevents accidental per-site forks)",
+      run(repo) {
+        const manifestRel = "packages/reai-site-sdk/sdk-manifest.json";
+        const manifestPath = path.join(repo.absPath, manifestRel);
+        if (!existsSync(manifestPath)) return [];
+        /** @type {{ version?: string, files?: Record<string, string> }} */
+        let manifest;
+        try {
+          manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+        } catch {
+          return [{
+            rule: "sdk/manifest-integrity",
+            severity: "error",
+            repo: repo.name,
+            file: manifestRel,
+            message: "sdk-manifest.json is not valid JSON",
+            hint: "re-install @reai/site-sdk from a pinned GitHub Release with tools/sync-sdk.mjs",
+          }];
+        }
+        const files = manifest?.files;
+        if (!files || typeof files !== "object") return [];
+        const out = [];
+        for (const [rel, expectedSha] of Object.entries(files)) {
+          const abs = path.join(repo.absPath, rel);
+          if (!existsSync(abs)) {
+            out.push({
+              rule: "sdk/manifest-integrity",
+              severity: "error",
+              repo: repo.name,
+              file: rel,
+              message: `vendored @reai/site-sdk file is missing (manifest v${manifest.version || "unknown"})`,
+              hint: "re-install @reai/site-sdk from a pinned GitHub Release or run npm run build:sdk-release in reai-site-examples",
+            });
+            continue;
+          }
+          const actualSha = createHash("sha256").update(readFileSync(abs)).digest("hex");
+          if (actualSha !== expectedSha) {
+            out.push({
+              rule: "sdk/manifest-integrity",
+              severity: "error",
+              repo: repo.name,
+              file: rel,
+              message: `vendored @reai/site-sdk file was modified locally (checksum mismatch vs sdk-manifest.json v${manifest.version || "unknown"})`,
+              hint: "do not fork SDK files per site; pass options/callbacks from site code, or upstream changes to reai-site-examples and bump the release",
             });
           }
         }

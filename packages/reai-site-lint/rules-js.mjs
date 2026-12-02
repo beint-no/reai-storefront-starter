@@ -7,6 +7,8 @@ const CONSOLE_LOG_RE = /\bconsole\.log\s*\(/;
 const BLOCKING_DIALOG_RE = /\b(?:window\.)?(?:alert|confirm|prompt)\s*\(/;
 const DEBUGGER_RE = /\bdebugger\s*;/;
 const PROTO_OR_WITH_RE = /\.__proto__\b|\bwith\s*\(/;
+const LEGACY_XHR_RE = /\bnew\s+XMLHttpRequest\s*\(/;
+const DOCUMENT_DOMAIN_RE = /\bdocument\.domain\b/;
 const TS_IGNORE_RE = /@ts-(?:ignore|nocheck)\b/;
 const EMPTY_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 
@@ -179,6 +181,52 @@ export function jsRules() {
               line: lineNumberAt(f.content, m.index),
               message: `uses deprecated/unsafe "${m[0].trim()}"`,
               hint: "use Object.getPrototypeOf() / Object.create(null) instead of __proto__, and explicit bindings instead of with()",
+            });
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "js/no-legacy-xhr",
+      severity: "error",
+      description: "Prohibit legacy XMLHttpRequest; use modern fetch() with AbortSignal.timeout()",
+      run(repo) {
+        const out = [];
+        for (const f of [...repo.frontendJs, ...repo.workerSources]) {
+          const m = LEGACY_XHR_RE.exec(f.content);
+          if (m) {
+            out.push({
+              rule: "js/no-legacy-xhr",
+              severity: "error",
+              repo: repo.name,
+              file: f.relPath,
+              line: lineNumberAt(f.content, m.index),
+              message: "uses legacy XMLHttpRequest",
+              hint: "replace XMLHttpRequest with fetch() + AbortSignal.timeout()",
+            });
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "js/no-document-domain",
+      severity: "error",
+      description: "Prohibit deprecated document.domain (disabled in modern browsers)",
+      run(repo) {
+        const out = [];
+        for (const f of [...repo.frontendJs, ...repo.workerSources]) {
+          const m = DOCUMENT_DOMAIN_RE.exec(f.content);
+          if (m) {
+            out.push({
+              rule: "js/no-document-domain",
+              severity: "error",
+              repo: repo.name,
+              file: f.relPath,
+              line: lineNumberAt(f.content, m.index),
+              message: "references deprecated document.domain",
+              hint: "use postMessage() or same-origin endpoints instead of document.domain",
             });
           }
         }

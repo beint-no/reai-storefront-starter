@@ -1,7 +1,7 @@
 const OVERSIZED_IMAGE_BYTES = 500 * 1024;
 const MAX_CSS_BYTES = 150 * 1024;
 const MAX_JS_BYTES = 100 * 1024;
-const SOCIAL_OR_FAVICON_RE = /(?:^|\/)(?:favicon|apple-touch-icon|og[-_.]|social[-_.]|icon-\d|mask-icon|mstile|android-chrome|manifest)/i;
+const SOCIAL_FAVICON_OR_EMAIL_RE = /(?:^|\/)(?:favicon|apple-touch-icon|og[-_.]|social[-_.]|email[-_.]|emails?\/|mail[-_.]|newsletter[-_.]|icon-\d|mask-icon|mstile|android-chrome|manifest)/i;
 const LEGACY_LIBRARY_RE = /lazysizes|jquery(?:\.min)?\.js|moment(?:\.min)?\.js/i;
 const KEBAB_FILENAME_RE = /^[a-z0-9][a-z0-9.-]*$/;
 
@@ -141,12 +141,12 @@ export function assetRules() {
     {
       id: "assets/prefer-avif",
       severity: "warn",
-      description: "Prefer AVIF over JPEG, PNG, and WebP for web raster images under public/ (excluding favicons, OG cards, and AVIF-backed masters)",
+      description: "Prefer AVIF over JPEG, PNG, and WebP for web raster images under public/ (excluding favicons, OG cards, email assets, and AVIF-backed masters)",
       run(repo) {
         const nonAvif = [];
         for (const a of repo.publicAssets) {
           if (a.ext === ".jpg" || a.ext === ".jpeg" || a.ext === ".png" || a.ext === ".webp") {
-            if (SOCIAL_OR_FAVICON_RE.test(a.relPath)) continue;
+            if (SOCIAL_FAVICON_OR_EMAIL_RE.test(a.relPath)) continue;
             if (hasAvifSibling(a, repo.publicAssets)) continue;
             nonAvif.push(a.relPath);
           }
@@ -158,7 +158,7 @@ export function assetRules() {
           severity: "warn",
           repo: repo.name,
           message: `${nonAvif.length} non-AVIF raster image(s) under public/ (e.g. ${examples})`,
-          hint: "convert photographic/raster web images to .avif (30-50% smaller than WebP/JPEG with baseline browser support; keep PNG/JPEG only for favicons and og:image cards)",
+          hint: "convert photographic/raster web images to .avif (keep PNG/JPEG only for favicons, og:image cards, and email-* assets)",
         }];
       },
     },

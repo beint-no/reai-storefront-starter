@@ -24,4 +24,4 @@ Shared plumbing lives in `packages/reai-site-sdk/` (Site API client, ReAI Public
 
 - Do **not** edit files inside `packages/reai-site-sdk/` directly — pass options/callbacks from your site's `src/worker.js` or `public/assets/*.js`, or upstream improvements to `beint-no/reai-site-examples`.
 - Upgrade to a pinned GitHub Release tag (no npm required):
-  `curl -fsSL https://github.com/beint-no/reai-site-examples/releases/download/sdk-v1.0.0/reai-site-sdk-v1.0.0.tar.gz | tar -xz`
+  `curl -fsSL https://github.com/beint-no/reai-site-examples/releases/download/sdk-v1.1.0/reai-site-sdk-v1.1.0.tar.gz | tar -xz`

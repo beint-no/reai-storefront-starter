@@ -5,6 +5,12 @@
  * (for example membership portals, customer accounts, subscriptions, bookings, or invoices),
  * keeping the ReAI API bearer token strictly server-side in Worker secrets.
  *
+ * Security & correctness guarantees:
+ * - Always sends `redirect: "manual"` so Bearer tokens are never forwarded across unexpected redirects.
+ * - Enforces relative `/api/*` paths so callers cannot escape the configured ReAI API origin.
+ * - Supports optional `X-Tenant-Id` header for multi-tenant tokens.
+ * - Provides `paginate()` matching ReAI's `{ items, hasNext, totalItems }` pagination contract.
+ *
  * OpenAPI specification: https://app.reai.no/openapi/public
  */
 
@@ -111,6 +117,7 @@ export async function verifyWebhookHmac({ payload, secret, signatureHex }) {
  * @typedef {{
  *   token: string,
  *   baseUrl?: string,
+ *   tenantId?: string | number,
  *   timeoutMs?: number,
  *   maxRetries?: number,
  *   fetch?: typeof fetch,
@@ -121,6 +128,7 @@ export async function verifyWebhookHmac({ payload, secret, signatureHex }) {
  *   query?: Record<string, string | number | boolean | null | undefined | Array<string | number | boolean>>,
  *   body?: unknown,
  *   headers?: Record<string, string>,
+ *   tenantId?: string | number,
  *   idempotencyKey?: string,
  *   timeoutMs?: number,
  *   signal?: AbortSignal,
@@ -131,6 +139,7 @@ export async function verifyWebhookHmac({ payload, secret, signatureHex }) {
 export class ReaiPublicApiClient {
   #baseUrl;
   #token;
+  #tenantId;
   #timeoutMs;
   #maxRetries;
   #fetch;
@@ -148,10 +157,11 @@ export class ReaiPublicApiClient {
     }
     this.#baseUrl = parsed.origin;
     this.#token = options.token.trim();
+    this.#tenantId = options.tenantId !== undefined ? String(options.tenantId).trim() : "";
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#maxRetries = Math.max(0, Math.min(3, options.maxRetries ?? 1));
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
-    this.#userAgent = options.userAgent || "reai-site-sdk/1.0";
+    this.#userAgent = options.userAgent || "reai-site-sdk/1.1";
   }
 
   get baseUrl() {
@@ -177,6 +187,10 @@ export class ReaiPublicApiClient {
       Authorization: `Bearer ${this.#token}`,
       "User-Agent": this.#userAgent,
     });
+    const tenantId = options.tenantId !== undefined ? String(options.tenantId).trim() : this.#tenantId;
+    if (tenantId) {
+      headers.set("X-Tenant-Id", tenantId);
+    }
     if (options.idempotencyKey) {
       headers.set("Idempotency-Key", options.idempotencyKey);
     }
@@ -208,6 +222,7 @@ export class ReaiPublicApiClient {
           method: upperMethod,
           headers,
           body: encodedBody,
+          redirect: "manual",
           signal,
         });
       } catch (err) {
@@ -248,6 +263,48 @@ export class ReaiPublicApiClient {
     }
 
     throw new Error(`ReAI Public API ${upperMethod} ${apiPath} exhausted retries`);
+  }
+
+  /**
+   * Async generator over ReAI's paginated `{ items, hasNext, totalItems }` list endpoints.
+   *
+   * @template [T=unknown]
+   * @param {string} path
+   * @param {{
+   *   query?: Record<string, string | number | boolean | null | undefined | Array<string | number | boolean>>,
+   *   pageSize?: number,
+   *   startPage?: number,
+   *   maxPages?: number,
+   *   tenantId?: string | number,
+   *   timeoutMs?: number,
+   *   signal?: AbortSignal,
+   * }} [options]
+   * @returns {AsyncGenerator<T, void, void>}
+   */
+  async *paginate(path, options = {}) {
+    const pageSize = Math.max(1, Math.min(200, options.pageSize ?? 50));
+    const startPage = Math.max(1, options.startPage ?? 1);
+    const maxPages = Math.max(1, options.maxPages ?? 50);
+
+    for (let offset = 0; offset < maxPages; offset++) {
+      const page = startPage + offset;
+      /** @type {ReaiPublicApiRequestOptions} */
+      const reqOpts = {
+        query: { ...options.query, page, pageSize },
+      };
+      if (options.tenantId !== undefined) reqOpts.tenantId = options.tenantId;
+      if (options.timeoutMs !== undefined) reqOpts.timeoutMs = options.timeoutMs;
+      if (options.signal !== undefined) reqOpts.signal = options.signal;
+
+      const res = /** @type {{ items?: T[], hasNext?: boolean }} */ (await this.get(path, reqOpts));
+      const items = Array.isArray(res?.items) ? res.items : [];
+      for (const item of items) {
+        yield item;
+      }
+      if (!res?.hasNext || items.length === 0) {
+        break;
+      }
+    }
   }
 
   /**
@@ -297,4 +354,26 @@ export class ReaiPublicApiClient {
   delete(path, options) {
     return this.request("DELETE", path, options);
   }
+}
+
+/**
+ * Build a ReaiPublicApiClient directly from Cloudflare Worker `env` bindings.
+ * @param {Record<string, unknown>} env
+ * @param {{ tokenKey?: string, baseUrlKey?: string, tenantIdKey?: string, fetch?: typeof fetch, timeoutMs?: number }} [options]
+ */
+export function createPublicApiClientFromEnv(env, options = {}) {
+  const tokenKey = options.tokenKey ?? "REAI_API_TOKEN";
+  const baseUrlKey = options.baseUrlKey ?? "REAI_API_BASE_URL";
+  const tenantIdKey = options.tenantIdKey ?? "REAI_TENANT_ID";
+  const token = typeof env?.[tokenKey] === "string" ? env[tokenKey] : "";
+  const baseUrl = typeof env?.[baseUrlKey] === "string" && env[baseUrlKey] ? env[baseUrlKey] : DEFAULT_BASE_URL;
+  const rawTenant = env?.[tenantIdKey];
+  /** @type {ReaiPublicApiClientOptions} */
+  const clientOpts = { token, baseUrl };
+  if (typeof rawTenant === "string" || typeof rawTenant === "number") {
+    clientOpts.tenantId = rawTenant;
+  }
+  if (options.fetch) clientOpts.fetch = options.fetch;
+  if (options.timeoutMs !== undefined) clientOpts.timeoutMs = options.timeoutMs;
+  return new ReaiPublicApiClient(clientOpts);
 }

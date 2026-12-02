@@ -270,6 +270,7 @@ test("passes a clean modern ReAI storefront with 0 errors and 0 warnings", async
       "public/brand.woff2": "woff2",
       "public/hero.jpg": "x".repeat(600 * 1024),
       "public/hero.jpg.1440.deadbeef12345678.avif": "avif-rendition",
+      "public/assets/email-logo.png": "png-for-email",
       "public/app.js": `const ready = true;\nif (!ready) console.error("not ready");\n`,
       "public/index.html": `<!doctype html>
         <html lang="nb">
@@ -376,6 +377,34 @@ test("html/button-type, assets/no-oversized-image, assets/kebab-case-filename, h
       "html/no-multiple-h1",
       "html/no-placeholder-text",
       "css/no-magic-z-index",
+    ]) {
+      const f = result.findings.find((x) => x.rule === ruleId);
+      assert.equal(f?.severity, "error", `${ruleId} must be severity error (got ${JSON.stringify(f)})`);
+    }
+  });
+});
+
+test("sdk/manifest-integrity, worker/no-unsafe-eval-csp, js/no-legacy-xhr, js/no-document-domain, html/og-image-absolute, and html/canonical-https fail as hard errors", async () => {
+  await withTempDir(async (dir) => {
+    await writeFiles(dir, {
+      "AGENTS.md": "# Deep rules test\n",
+      "packages/reai-site-sdk/sdk-manifest.json": JSON.stringify({
+        package: "@reai/site-sdk",
+        version: "1.1.0",
+        files: { "packages/reai-site-sdk/version.mjs": "0".repeat(64) },
+      }),
+      "packages/reai-site-sdk/version.mjs": 'export const SDK_VERSION = "tampered";\n',
+      "src/worker.js": `const csp = "script-src 'self' 'unsafe-eval'";\nconst x = new XMLHttpRequest();\ndocument.domain = "example.com";\n`,
+      "public/index.html": `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T</title><meta name="description" content="D"><meta property="og:image" content="/assets/og.png"><link rel="canonical" href="http://shop.no/"></head><body><h1>Hi</h1></body></html>`,
+    });
+    const result = await lintRepo(dir);
+    for (const ruleId of [
+      "sdk/manifest-integrity",
+      "worker/no-unsafe-eval-csp",
+      "js/no-legacy-xhr",
+      "js/no-document-domain",
+      "html/og-image-absolute",
+      "html/canonical-https",
     ]) {
       const f = result.findings.find((x) => x.rule === ruleId);
       assert.equal(f?.severity, "error", `${ruleId} must be severity error (got ${JSON.stringify(f)})`);

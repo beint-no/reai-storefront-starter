@@ -9,16 +9,23 @@ import {
   SDK_VERSION,
   applySecurityHeaders,
   assertSafeCheckoutUrl,
+  buildSitemapXml,
   createIsolatedSiteCache,
+  createPublicApiClientFromEnv,
   createStorefrontAnalytics,
   deriveCacheScope,
+  escapeHtml,
+  escapeJsonLd,
   handleAnalyticsIngest,
   handleCanonicalRedirect,
   handleWorkersDevRobots,
+  htmlResponse,
   isCheckoutEnabled,
   isSameOriginRequest,
+  jsonResponse,
   verifyTurnstileToken,
   verifyWebhookHmac,
+  withAssetHeaders,
 } from "./index.mjs";
 
 test("SDK exports package metadata", () => {
@@ -287,4 +294,74 @@ test("createStorefrontAnalytics respects GPC/DNT/preview hosts, captures UTMs + 
   });
   assert.equal(previewAnalytics.isEnabled(), false);
   assert.equal(previewAnalytics.track("page_view"), undefined);
+});
+
+test("ReaiPublicApiClient enforces redirect: manual, X-Tenant-Id header, paginate(), and createPublicApiClientFromEnv", async () => {
+  /** @type {Array<{ url: string, redirect: string | undefined, tenant: string | null }>} */
+  const seen = [];
+  const client = createPublicApiClientFromEnv(
+    { REAI_API_TOKEN: "tok-tenant", REAI_TENANT_ID: "2837" },
+    {
+      fetch: async (input, init = {}) => {
+        const u = new URL(String(input));
+        seen.push({
+          url: u.pathname + u.search,
+          redirect: init.redirect,
+          tenant: new Headers(init.headers).get("X-Tenant-Id"),
+        });
+        const page = Number(u.searchParams.get("page") || "1");
+        if (page === 1) {
+          return new Response(JSON.stringify({ items: [{ id: 1 }, { id: 2 }], hasNext: true, totalItems: 3 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ items: [{ id: 3 }], hasNext: false, totalItems: 3 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  );
+
+  const collected = [];
+  for await (const item of client.paginate("/api/subscriptions", { pageSize: 2, query: { active: true } })) {
+    collected.push(item);
+  }
+  assert.deepEqual(collected, [{ id: 1 }, { id: 2 }, { id: 3 }]);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0]?.redirect, "manual");
+  assert.equal(seen[0]?.tenant, "2837");
+});
+
+test("worker-html and worker-response escape XSS/JSON-LD, build XML sitemaps, and enforce headers", async () => {
+  assert.equal(escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  const ld = escapeJsonLd({ name: "</script><script>alert(1)</script>" });
+  assert.ok(!ld.includes("</script>"), "escapeJsonLd must neutralize closing script tags");
+
+  const xml = buildSitemapXml([
+    { loc: "https://shop.no/", lastmod: "2026-12-01" },
+    "https://shop.no/products/a&b",
+    "http://insecure.example/skip",
+  ]);
+  assert.match(xml, /<loc>https:\/\/shop\.no\/<\/loc><lastmod>2026-12-01<\/lastmod>/);
+  assert.match(xml, /<loc>https:\/\/shop\.no\/products\/a&amp;b<\/loc>/);
+  assert.ok(!xml.includes("insecure.example"));
+
+  const url = new URL("https://demo.respiro.workers.dev/products");
+  const htmlRes = htmlResponse("<h1>Hi</h1>", { url, status: 404 });
+  assert.equal(htmlRes.status, 404);
+  assert.equal(htmlRes.headers.get("Cache-Control"), "no-store");
+  assert.equal(htmlRes.headers.get("X-Robots-Tag"), "noindex, nofollow");
+
+  const jsonRes = jsonResponse({ ok: true }, { url });
+  assert.equal(jsonRes.headers.get("Content-Type"), "application/json; charset=utf-8");
+  assert.equal(jsonRes.headers.get("Cache-Control"), "no-store");
+
+  const assetRes = withAssetHeaders(
+    new Response("body{}", { status: 200, headers: { "Content-Type": "text/css" } }),
+    new Request("https://shop.no/styles.css"),
+  );
+  assert.match(assetRes.headers.get("Cache-Control") || "", /max-age=3600/);
+  assert.equal(assetRes.headers.get("X-Content-Type-Options"), "nosniff");
 });
