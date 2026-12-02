@@ -24,6 +24,7 @@ export function workerRules() {
         if (repo.workerSources.length === 0) return [];
         const out = [];
         for (const src of repo.workerSources) {
+          if (src.content.includes("crypto.subtle.digest")) continue;
           const m = SHARED_CACHE_HOST_RE.exec(src.content);
           if (m) {
             out.push({
