@@ -8,7 +8,7 @@
     "enabled": true
   },
   "build": {
-    "command": "node packages/reai-site-lint/cli.mjs --dir ."
+    "command": "node tools/lint.mjs"
   },
   "assets": {
     "directory": "./public",
