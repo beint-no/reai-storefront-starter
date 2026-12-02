@@ -1,4 +1,4 @@
-const VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+import { verifyTurnstileToken } from "../packages/reai-site-sdk/worker-turnstile.mjs";
 
 /**
  * Signup forms email whatever address is typed, so bots use them for
@@ -13,20 +13,12 @@ const VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 export async function humanCheckFailed(request, secret, token, action) {
   if (!secret) return false;
   if (typeof token !== "string" || !token || token.length > 2048) return true;
-  const body = new FormData();
-  body.append("secret", secret);
-  body.append("response", token);
-  const ip = request.headers.get("CF-Connecting-IP");
-  if (ip) body.append("remoteip", ip);
-  try {
-    const response = await fetch(VERIFY_URL, { method: "POST", body });
-    const result = await response.json();
-    return !(
-      result?.success === true &&
-      result.hostname === new URL(request.url).hostname &&
-      result.action === action
-    );
-  } catch {
-    return true;
-  }
+  const result = await verifyTurnstileToken({
+    token,
+    secret,
+    remoteIp: request.headers.get("CF-Connecting-IP"),
+    expectedHostname: new URL(request.url).hostname,
+    expectedAction: action,
+  });
+  return !result.ok;
 }
