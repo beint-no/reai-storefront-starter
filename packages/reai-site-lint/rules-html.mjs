@@ -59,6 +59,8 @@ export function htmlRules() {
           let reportedUnlabeledIframe = false;
           let reportedButtonType = false;
           let reportedImgDims = false;
+          let reportedOgImage = false;
+          let reportedCanonical = false;
           let h1Count = 0;
           let reportedMultiH1 = false;
           let inHead = false;
@@ -128,12 +130,44 @@ export function htmlRules() {
                 });
               }
               const metaName = (tok.attrs.get("name") || "").toLowerCase();
+              const metaProp = (tok.attrs.get("property") || "").toLowerCase();
               const metaContent = (tok.attrs.get("content") || "").trim();
               if (metaName === "viewport") {
                 hasViewport = true;
                 if (ZOOM_LOCK_RE.test(metaContent)) viewportZoomLockedLine = tok.line;
               }
               if (metaName === "description" && metaContent) hasMetaDesc = true;
+              if (!reportedOgImage && metaProp === "og:image" && metaContent && !/^https:\/\//i.test(metaContent)) {
+                reportedOgImage = true;
+                out.push({
+                  rule: "html/og-image-absolute",
+                  severity: "error",
+                  repo: repo.name,
+                  file: f.relPath,
+                  line: tok.line,
+                  message: `og:image "${metaContent}" is not an absolute https:// URL`,
+                  hint: "use a full https://<domain>/... URL for og:image so social crawlers can fetch the preview image",
+                });
+              }
+            }
+
+            if (tok.name === "link" && !reportedCanonical) {
+              const rel = (tok.attrs.get("rel") || "").toLowerCase().split(/\s+/);
+              if (rel.includes("canonical")) {
+                const href = (tok.attrs.get("href") || "").trim();
+                if (!/^https:\/\//i.test(href)) {
+                  reportedCanonical = true;
+                  out.push({
+                    rule: "html/canonical-https",
+                    severity: "error",
+                    repo: repo.name,
+                    file: f.relPath,
+                    line: tok.line,
+                    message: `canonical link href "${href}" is not an absolute https:// URL`,
+                    hint: "use a full https://<canonical-domain>/... URL for <link rel=\"canonical\">",
+                  });
+                }
+              }
             }
 
             if (!reportedPositiveTabindex && tok.attrs.has("tabindex")) {

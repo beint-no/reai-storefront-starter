@@ -190,6 +190,29 @@ export function workerRules() {
       },
     },
     {
+      id: "worker/no-unsafe-eval-csp",
+      severity: "error",
+      description: "Prohibit 'unsafe-eval' in Content-Security-Policy headers in Cloudflare Worker code",
+      run(repo) {
+        const out = [];
+        for (const src of repo.workerSources) {
+          const idx = src.content.toLowerCase().indexOf("'unsafe-eval'");
+          if (idx !== -1) {
+            out.push({
+              rule: "worker/no-unsafe-eval-csp",
+              severity: "error",
+              repo: repo.name,
+              file: src.relPath,
+              line: lineNumberAt(src.content, idx),
+              message: "CSP permits 'unsafe-eval'",
+              hint: "remove 'unsafe-eval' from Content-Security-Policy; modern zero-dep storefronts never need dynamic eval",
+            });
+          }
+        }
+        return out;
+      },
+    },
+    {
       id: "worker/www-redirect",
       severity: "error",
       description: "Workers binding both apex and www.<domain> routes must implement a www canonical redirect",

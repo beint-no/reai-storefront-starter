@@ -1,6 +1,11 @@
 export { SDK_PACKAGE, SDK_VERSION } from "./version.mjs";
 export { ReaiSiteClient } from "../reai-site-client/client.mjs";
-export { ReaiPublicApiClient, ReaiPublicApiError, verifyWebhookHmac } from "./public-api-client.mjs";
+export {
+  ReaiPublicApiClient,
+  ReaiPublicApiError,
+  createPublicApiClientFromEnv,
+  verifyWebhookHmac,
+} from "./public-api-client.mjs";
 export { createIsolatedSiteCache, deriveCacheScope } from "./worker-cache.mjs";
 export {
   DEFAULT_CSP,
@@ -11,6 +16,8 @@ export {
   handleCanonicalRedirect,
   handleWorkersDevRobots,
 } from "./worker-security.mjs";
+export { buildSitemapXml, escapeHtml, escapeJsonLd } from "./worker-html.mjs";
+export { htmlResponse, jsonResponse, withAssetHeaders } from "./worker-response.mjs";
 export { assertSafeCheckoutUrl, isCheckoutEnabled, isSameOriginRequest } from "./worker-checkout.mjs";
 export { verifyTurnstileToken } from "./worker-turnstile.mjs";
 export { handleAnalyticsIngest } from "./worker-analytics.mjs";

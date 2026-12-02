@@ -1,16 +1,18 @@
 {
   "package": "@reai/site-sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "files": {
-    "packages/reai-site-sdk/README.md": "5eb499460c340eff8ba9d4bedf86639dc1157a21b4e72da1e005ac6bfda0ee42",
+    "packages/reai-site-sdk/README.md": "dba1a6101dbec9ec2eb8f6c382509a4ed0137b33b991286497fc04bd6ea210ab",
     "packages/reai-site-sdk/browser-analytics.mjs": "d48cf863145d8daff0159b8630181e3ebc7031d23ee4a0fd97dae15b03b67778",
     "packages/reai-site-sdk/browser-turnstile.mjs": "63a004273eb1ad944b57095e3e1a37f9c402df1d08762b50f4ab76a539502ff5",
-    "packages/reai-site-sdk/index.mjs": "f96f3c7fa3eb86fb5b8f3b7263a79a7eed0cd4c59fd5636c86fa86da359bc292",
-    "packages/reai-site-sdk/public-api-client.mjs": "955e0e467aad0d5d951d165b26e73d06f4c03b91e5d6a02cd9bef7b7f8bb962f",
-    "packages/reai-site-sdk/version.mjs": "d7669138f0ab7c63b41bf8f80aea5610d33b63d703b879e2dd69574f276bc710",
+    "packages/reai-site-sdk/index.mjs": "0297ee3f2259f84739c56399ec184fe326136bd86c137775343cc1f97fd6e3d5",
+    "packages/reai-site-sdk/public-api-client.mjs": "4935183705aace03cca5d87b55d6d150972184fab053dfe15e54622f8aa37b33",
+    "packages/reai-site-sdk/version.mjs": "39a450ce6ddddc93a0804ab8cfbe772b94099b3283717b627e1cc91f0f661610",
     "packages/reai-site-sdk/worker-analytics.mjs": "a8ac86e890b103758f1bc8fcfc1eed99df566c440cc4e594469f31639a417ba2",
     "packages/reai-site-sdk/worker-cache.mjs": "1797ff38f73d67f4de1d6d2859a6a4153047b812e0ff8d15137e2cfad2122b3e",
     "packages/reai-site-sdk/worker-checkout.mjs": "a333193a659a6ecf6c8f23424be0e96988afb8b3ac5e4da69be3be8e15560057",
+    "packages/reai-site-sdk/worker-html.mjs": "ef65c3824ea64efadd2e86dd762576e7bbe553ccdada96afb561fa8cf5b6823c",
+    "packages/reai-site-sdk/worker-response.mjs": "95a2fe2c8713176e84b89cbc0fcf76077953eb593e064adebe81811ee5fc7430",
     "packages/reai-site-sdk/worker-security.mjs": "a8e692a2ab655285df4dd93a05a3ee512fbd723eeee0cbc64455403d02699b23",
     "packages/reai-site-sdk/worker-turnstile.mjs": "f2d83b9a795271aff6461c8e9ced83914b53c3546d132b64d91a03159a9d89ef",
     "packages/reai-site-client/AGENTS.md": "c6181f4958d9c5547377d637ba6855458ad287d6104bf173eaadd23b1c5c4d5b",
@@ -22,11 +24,11 @@
     "packages/reai-site-lint/jsonc.mjs": "d0d2b334ae0ad34bfb8e3890dd9b08b8f2e3af645cb5813ac076e49c93ed2871",
     "packages/reai-site-lint/lint.mjs": "d366dab4cc2caa192566c4ff16fb5e5ce8f054a3e878a363418816d443cd768a",
     "packages/reai-site-lint/package.json": "1e6c1b655efcebc9b13916b991cff0a33cfec2eb62d7fa7ca8745305d4e20468",
-    "packages/reai-site-lint/rules-assets.mjs": "361abc340176711132e8bd063c80e9fcfa966a495a22bb29a335532dccfebb4b",
+    "packages/reai-site-lint/rules-assets.mjs": "da18025ac7dfef2fece8cfb4c80e4a74f7016a396d4ba41fe78588b55c56811e",
     "packages/reai-site-lint/rules-css.mjs": "7539c385eb52914e69eca00685e4404e4c46beb205ce4e51a97a179f3ac26b7b",
-    "packages/reai-site-lint/rules-html.mjs": "5f038ad2fc0e575338ddff76ba956d523fa3e68611921d53f1eb62e627054b22",
-    "packages/reai-site-lint/rules-js.mjs": "0bb7bca32a5b1dbd3648ebe658b7b1343f8b96dc881b70cfb2e91cdb22b8df38",
-    "packages/reai-site-lint/rules-worker.mjs": "bd53779fcb595a3084c474295ad177ba96482afeb386ccb5dfe50ad6682273f7",
-    "packages/reai-site-lint/rules-wrangler.mjs": "de04d971efc9086ae246048c60a06c90f12f61c0e0407c86fc6cb591a56cc6b5"
+    "packages/reai-site-lint/rules-html.mjs": "0cdd39764204d5c2b5a4a3eb134fba481785ae4bb82cff171c2b9cf8556a67c5",
+    "packages/reai-site-lint/rules-js.mjs": "0ea42c3dc1bacf63d3d63af8275259a72d297a08fb94f9033f4377ac6fe8313a",
+    "packages/reai-site-lint/rules-worker.mjs": "554305f98cd5ad9e5e93d17fc1aec5163bf6f46c6deadb941e418a16af13b9bf",
+    "packages/reai-site-lint/rules-wrangler.mjs": "e4289676adeae4252d9863ebf42e128245fb21f4ba5747fb1e0ca14448455260"
   }
 }
