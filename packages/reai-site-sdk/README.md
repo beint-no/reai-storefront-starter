@@ -21,14 +21,14 @@ Zero-dependency, composable ESM building blocks for ReAI customer sites on Cloud
 
 ## Distribution via GitHub Releases (no npm registry needed)
 
-Each release tag `sdk-vX.Y.Z` on `beint-no/reai-site-examples` attaches an immutable `reai-site-sdk-vX.Y.Z.tar.gz` archive + `.sha256` checksum containing `packages/reai-site-sdk/`, `packages/reai-site-client/`, `packages/reai-site-lint/`, and `sdk-manifest.json`:
+Each release tag `sdk-vX.Y.Z` on `beint-no/reai-site-examples` attaches an immutable `reai-site-sdk-vX.Y.Z.tar.gz` archive + `.sha256` checksum containing `packages/reai-site-sdk/`, `packages/reai-site-client/`, and `sdk-manifest.json` (the Go linter binary is distributed separately as `lint-v*` releases and invoked via `tools/lint.mjs`):
 
 ```bash
 # Build release archive locally:
 npm run build:sdk-release
 
 # Install or upgrade any site with SHA-256 verification:
-node tools/sync-sdk.mjs --version 1.1.0 --dir /path/to/site
+node tools/sync-sdk.mjs --version 1.2.0 --dir /path/to/site
 ```
 
 Never edit files inside `packages/reai-site-sdk/` directly in a customer site repo (`sdk/manifest-integrity` enforces checksum integrity against `sdk-manifest.json`) — pass options/callbacks from your site's `worker.js` or `store.js`, or upstream improvements to `beint-no/reai-site-examples` and bump the release version.
