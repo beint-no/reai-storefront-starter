@@ -11,6 +11,7 @@ const KEYFRAMES_RE = /@keyframes\b/i;
 const KEYFRAMES_BLOCK_RE = /@keyframes[^{]+\{(?:[^{}]|\{[^{}]*\})*\}/gi;
 const FONT_FACE_BLOCK_RE = /@font-face\s*\{([^}]*)\}/gi;
 const INVALID_HEX_RE = /:[^;{}]*#(?:[0-9a-f]{5}|[0-9a-f]{7})\b/i;
+const CSS_EXPRESSION_RE = /\bexpression\s*\(|(?:^|[;\s{])behavior\s*:|-moz-binding\s*:/i;
 const VIEWPORT_100VH_RE = /\b100vh\b/i;
 const FLOAT_LAYOUT_RE = /\bfloat\s*:\s*(?:left|right)\b/i;
 
@@ -314,6 +315,30 @@ export function cssRules() {
               });
               break;
             }
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "css/no-css-expression",
+      severity: "error",
+      description: "Prohibit obsolete IE/Firefox CSS code execution (expression(), behavior:, -moz-binding:)",
+      run(repo) {
+        const out = [];
+        for (const f of repo.frontendCss) {
+          const clean = cleanedCss(f);
+          const m = CSS_EXPRESSION_RE.exec(clean);
+          if (m) {
+            out.push({
+              rule: "css/no-css-expression",
+              severity: "error",
+              repo: repo.name,
+              file: f.relPath,
+              line: lineNumberAt(clean, m.index),
+              message: `uses obsolete/unsafe CSS directive "${m[0].trim()}"`,
+              hint: "remove legacy expression()/behavior:/-moz-binding: directives and use standard CSS",
+            });
           }
         }
         return out;

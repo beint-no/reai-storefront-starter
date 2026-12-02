@@ -1,6 +1,7 @@
 import { lineNumberAt } from "./html-scanner.mjs";
 
 const UNSAFE_SINK_RE = /\b(?:eval|document\.write)\s*\(|\bnew\s+Function\s*\(|javascript\s*:/i;
+const IMPLIED_EVAL_RE = /\bset(?:Timeout|Interval)\s*\(\s*["'`]/;
 const LEGACY_VAR_RE = /^\s*var\s+[A-Za-z_$]/m;
 const CONSOLE_LOG_RE = /\bconsole\.log\s*\(/;
 const BLOCKING_DIALOG_RE = /\b(?:window\.)?(?:alert|confirm|prompt)\s*\(/;
@@ -38,6 +39,29 @@ export function jsRules() {
               line: lineNumberAt(f.content, m.index),
               message: `uses unsafe sink "${m[0].trim()}"`,
               hint: "replace dynamic code execution with safe DOM/ESM APIs (textContent, createElement, JSON.parse)",
+            });
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "js/no-implied-eval",
+      severity: "error",
+      description: "Prohibit passing string literals to setTimeout() or setInterval() (implied eval / CSP violation)",
+      run(repo) {
+        const out = [];
+        for (const f of [...repo.frontendJs, ...repo.workerSources]) {
+          const m = IMPLIED_EVAL_RE.exec(f.content);
+          if (m) {
+            out.push({
+              rule: "js/no-implied-eval",
+              severity: "error",
+              repo: repo.name,
+              file: f.relPath,
+              line: lineNumberAt(f.content, m.index),
+              message: `passes string code to ${m[0].trim()} (implied eval)`,
+              hint: "pass a function reference () => { ... } instead of a code string",
             });
           }
         }
