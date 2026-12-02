@@ -229,7 +229,7 @@ test("newsletter rejects missing consent, cross-origin, invalid email and oversi
     [{ email: "qa@example.test", consent: false }, {}, 400],
     [{ email: "invalid", consent: true }, {}, 400],
     [
-      { email: "qa@example.test", consent: true, extra: "x".repeat(3000) },
+      { email: "qa@example.test", consent: true, extra: "x".repeat(5000) },
       {},
       400,
     ],
@@ -862,7 +862,7 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
   assert.equal(devAnalytics.status, 204);
   assert.ok(!calls.some((c) => c.url.includes("/analytics/events")));
 
-  // Analytics forwards on custom domain
+  // Analytics forwards on custom domain with standard UTM parameters and referrerHost
   const liveAnalytics = await worker.fetch(
     signup(
       {
@@ -872,15 +872,28 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
             sessionId: "00000000-0000-4000-8000-000000000022",
             kind: "page_view",
             path: "/",
+            utmSource: "meta",
+            utmMedium: "paid_social",
+            utmCampaign: "winter_2026",
+            utmContent: "ad_1",
+            utmTerm: "boots",
+            referrerHost: "instagram.com",
           },
         ],
+        emailVisitTracking: true,
       },
       "/reai/analytics",
     ),
     configured,
   );
   assert.equal(liveAnalytics.status, 204);
-  assert.ok(calls.some((c) => c.url.includes("/analytics/events")));
+  const analyticsCall = calls.find((c) => c.url.includes("/analytics/events"));
+  assert.ok(analyticsCall);
+  const analyticsPayload = JSON.parse(analyticsCall.init.body);
+  assert.equal(analyticsPayload.events[0].utmSource, "meta");
+  assert.equal(analyticsPayload.events[0].utmMedium, "paid_social");
+  assert.equal(analyticsPayload.events[0].utmCampaign, "winter_2026");
+  assert.equal(analyticsPayload.events[0].referrerHost, "instagram.com");
 
   // Invalid Idempotency-Key rejected
   const badKey = await worker.fetch(
@@ -893,10 +906,17 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
   );
   assert.equal(badKey.status, 400);
 
-  // Non-default locale preserved in returnUrl
+  // Non-default locale preserved in returnUrl and attribution forwarded to checkout session
   const checkoutRes = await worker.fetch(
     signup(
-      { lines: [{ variantId: store.products[0].variants[0].id, quantity: 1 }] },
+      {
+        lines: [{ variantId: store.products[0].variants[0].id, quantity: 1 }],
+        analyticsSessionId: "00000000-0000-4000-8000-000000000022",
+        utmSource: "meta",
+        utmMedium: "paid_social",
+        utmCampaign: "winter_2026",
+        referrerHost: "instagram.com",
+      },
       "/checkout/start?market=default&locale=en",
       { "Idempotency-Key": "00000000-0000-4000-8000-000000000033" },
     ),
@@ -904,8 +924,17 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
   );
   assert.equal(checkoutRes.status, 200);
   const checkoutCall = calls.find((c) => c.url.includes("/checkout-sessions"));
+  const checkoutPayload = JSON.parse(checkoutCall.init.body);
   assert.equal(
-    JSON.parse(checkoutCall.init.body).returnUrl,
+    checkoutPayload.returnUrl,
     "https://store.example/checkout/complete?market=default&locale=en",
   );
+  assert.equal(
+    checkoutPayload.analyticsSessionId,
+    "00000000-0000-4000-8000-000000000022",
+  );
+  assert.equal(checkoutPayload.utmSource, "meta");
+  assert.equal(checkoutPayload.utmMedium, "paid_social");
+  assert.equal(checkoutPayload.utmCampaign, "winter_2026");
+  assert.equal(checkoutPayload.referrerHost, "instagram.com");
 });
