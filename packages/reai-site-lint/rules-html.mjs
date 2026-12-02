@@ -51,13 +51,35 @@ export function htmlRules() {
           let reportedVideo = false;
           let reportedNestedInteractive = false;
           let reportedExternalCdn = false;
+          let reportedSyncScript = false;
+          let inHead = false;
 
           for (const tok of tokens) {
             if (tok.isClose) {
+              if (tok.name === "head") inHead = false;
               if (INTERACTIVE_TAGS.has(tok.name) && interactiveStack.length > 0 && interactiveStack[interactiveStack.length - 1] === tok.name) {
                 interactiveStack.pop();
               }
               continue;
+            }
+
+            if (tok.name === "head") inHead = true;
+            if (tok.name === "body") inHead = false;
+
+            if (inHead && tok.name === "script" && !reportedSyncScript && tok.attrs.has("src")) {
+              const type = (tok.attrs.get("type") || "").toLowerCase();
+              if (!tok.attrs.has("defer") && !tok.attrs.has("async") && type !== "module" && !type.includes("ld+json")) {
+                reportedSyncScript = true;
+                out.push({
+                  rule: "html/no-sync-script-in-head",
+                  severity: "error",
+                  repo: repo.name,
+                  file: f.relPath,
+                  line: tok.line,
+                  message: 'render-blocking <script src> in <head> without defer, async, or type="module"',
+                  hint: 'add defer or type="module" to <script> tags in <head> so HTML parsing is not blocked',
+                });
+              }
             }
 
             // Nested interactive elements (<button> inside <a> or <a> inside <button>)

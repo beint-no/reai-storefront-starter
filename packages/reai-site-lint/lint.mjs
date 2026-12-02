@@ -1,19 +1,25 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { parseJsonc } from "./jsonc.mjs";
-import { cssRules, splitPublicPath } from "./rules-css.mjs";
+import { assetRules } from "./rules-assets.mjs";
+import { cssRules, splitPublicPath, stripCssComments } from "./rules-css.mjs";
 import { htmlRules } from "./rules-html.mjs";
 import { jsRules } from "./rules-js.mjs";
 import { workerRules } from "./rules-worker.mjs";
 import { wranglerAndStructureRules } from "./rules-wrangler.mjs";
 
 const SKIP_DIRS = new Set([".git", "node_modules", ".wrangler", "dist", "build", ".idea", "coverage"]);
+const TRACKED_ASSET_EXTS = new Set([
+  ".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".gif",
+  ".ttf", ".otf", ".eot", ".woff", ".woff2",
+]);
 const IGNORE_DIRECTIVE_RE = /reai-site-lint-ignore\s+([a-z0-9/_-]+)(?:\s*:\s*(.+?))?(?:\s*\*\/|\s*-->)?$/i;
 
 /**
  * @typedef {"error" | "warn"} Severity
  * @typedef {{ rule: string, severity: Severity, repo: string, file?: string, line?: number, message: string, hint?: string }} Finding
- * @typedef {{ relPath: string, content: string }} SourceFile
+ * @typedef {{ relPath: string, content: string, cleaned?: string }} SourceFile
+ * @typedef {{ relPath: string, webPath: string, ext: string, size: number }} PublicAsset
  * @typedef {{
  *   relPath: string, absPath: string, name: string, main: string,
  *   workersDev: boolean | null, observability: boolean | null,
@@ -26,6 +32,7 @@ const IGNORE_DIRECTIVE_RE = /reai-site-lint-ignore\s+([a-z0-9/_-]+)(?:\s*:\s*(.+
  *   wranglers: WranglerInfo[], workerSources: SourceFile[], clientSources: SourceFile[],
  *   agentsDocs: SourceFile[], frontendHtml: SourceFile[], frontendCss: SourceFile[],
  *   frontendJs: SourceFile[], publicFiles: Map<string, Set<string>>,
+ *   publicAssets: PublicAsset[],
  *   fileContents: Map<string, string>
  * }} RepoContext
  * @typedef {{ id: string, severity: Severity, description: string, run: (repo: RepoContext) => Finding[] }} LintRule
@@ -39,6 +46,7 @@ export function allRules() {
     ...cssRules(),
     ...htmlRules(),
     ...jsRules(),
+    ...assetRules(),
   ];
 }
 
@@ -149,6 +157,8 @@ export async function discoverRepo(dir) {
 
   /** @type {Map<string, Set<string>>} */
   const publicFiles = new Map();
+  /** @type {Array<{ rel: string, webPath: string, ext: string }>} */
+  const assetRefs = [];
   /** @type {Array<{ rel: string, kind: string }>} */
   const toRead = [];
 
@@ -163,6 +173,9 @@ export async function discoverRepo(dir) {
         publicFiles.set(pub.pubRoot, set);
       }
       set.add(pub.webPath);
+      if (TRACKED_ASSET_EXTS.has(ext)) {
+        assetRefs.push({ rel, webPath: pub.webPath, ext });
+      }
       if (!rel.endsWith(".test.js") && !rel.endsWith(".test.mjs")) {
         if (ext === ".html") toRead.push({ rel, kind: "html" });
         else if (ext === ".css") toRead.push({ rel, kind: "css" });
@@ -186,16 +199,28 @@ export async function discoverRepo(dir) {
     }
   }
 
-  const contents = await Promise.all(
-    toRead.map(async (item) => {
-      const full = path.join(absPath, item.rel);
-      try {
-        return { ...item, full, content: await readFile(full, "utf8") };
-      } catch {
-        return { ...item, full, content: null };
-      }
-    }),
-  );
+  const [contents, publicAssets] = await Promise.all([
+    Promise.all(
+      toRead.map(async (item) => {
+        const full = path.join(absPath, item.rel);
+        try {
+          return { ...item, full, content: await readFile(full, "utf8") };
+        } catch {
+          return { ...item, full, content: null };
+        }
+      }),
+    ),
+    Promise.all(
+      assetRefs.map(async (ref) => {
+        try {
+          const st = await stat(path.join(absPath, ref.rel));
+          return { relPath: ref.rel, webPath: ref.webPath, ext: ref.ext, size: st.size };
+        } catch {
+          return { relPath: ref.rel, webPath: ref.webPath, ext: ref.ext, size: 0 };
+        }
+      }),
+    ),
+  ]);
 
   /** @type {WranglerInfo[]} */
   const wranglers = [];
@@ -234,7 +259,7 @@ export async function discoverRepo(dir) {
         frontendHtml.push({ relPath: item.rel, content: item.content });
         break;
       case "css":
-        frontendCss.push({ relPath: item.rel, content: item.content });
+        frontendCss.push({ relPath: item.rel, content: item.content, cleaned: stripCssComments(item.content) });
         break;
       case "js":
         frontendJs.push({ relPath: item.rel, content: item.content });
@@ -264,6 +289,7 @@ export async function discoverRepo(dir) {
     frontendCss,
     frontendJs,
     publicFiles,
+    publicAssets,
     fileContents,
   };
 }

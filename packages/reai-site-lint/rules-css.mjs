@@ -8,10 +8,20 @@ const TRANSITION_ALL_RE = /\btransition(?:-property)?\s*:[^;{}]*\ball\b/i;
 const EXTERNAL_CDN_RE = /https?:\/\/(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|ajax\.googleapis\.com)\b/i;
 const LOCAL_ASSET_URL_RE = /url\(\s*["']?(\/[^"')?#]+\.(?:svg|png|webp|jpg|jpeg|avif|woff2|woff|ico))(?:\?[^"')]+)?(?:#[^"')]+)?["']?\s*\)/gi;
 const KEYFRAMES_RE = /@keyframes\b/i;
+const KEYFRAMES_BLOCK_RE = /@keyframes[^{]+\{(?:[^{}]|\{[^{}]*\})*\}/gi;
 const FONT_FACE_BLOCK_RE = /@font-face\s*\{([^}]*)\}/gi;
 const INVALID_HEX_RE = /:[^;{}]*#(?:[0-9a-f]{5}|[0-9a-f]{7})\b/i;
 const VIEWPORT_100VH_RE = /\b100vh\b/i;
 const FLOAT_LAYOUT_RE = /\bfloat\s*:\s*(?:left|right)\b/i;
+
+/**
+ * Return pre-stripped CSS (computed once during discovery) or strip on demand.
+ * @param {import("./lint.mjs").SourceFile} f
+ * @returns {string}
+ */
+function cleanedCss(f) {
+  return f.cleaned !== undefined ? f.cleaned : stripCssComments(f.content);
+}
 
 /**
  * Strip CSS block comments while preserving newlines so offsets map to exact lines.
@@ -51,7 +61,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = LEGACY_VENDOR_PREFIX_RE.exec(clean);
           if (m) {
             out.push({
@@ -75,7 +85,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = CSS_IMPORT_RE.exec(clean);
           if (m) {
             out.push({
@@ -99,7 +109,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = DEPRECATED_PROP_RE.exec(clean);
           if (m) {
             const prop = m[1].toLowerCase();
@@ -129,7 +139,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = TRANSITION_ALL_RE.exec(clean);
           if (m) {
             out.push({
@@ -153,7 +163,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = EXTERNAL_CDN_RE.exec(clean);
           if (m) {
             out.push({
@@ -181,7 +191,7 @@ export function cssRules() {
           if (!pub) continue;
           const files = repo.publicFiles.get(pub.pubRoot);
           if (!files || files.size === 0) continue;
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const seen = new Set();
           LOCAL_ASSET_URL_RE.lastIndex = 0;
           let m;
@@ -211,7 +221,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = KEYFRAMES_RE.exec(clean);
           if (m && !clean.toLowerCase().includes("prefers-reduced-motion")) {
             out.push({
@@ -235,7 +245,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           FONT_FACE_BLOCK_RE.lastIndex = 0;
           let m;
           while ((m = FONT_FACE_BLOCK_RE.exec(clean)) !== null) {
@@ -263,7 +273,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = INVALID_HEX_RE.exec(clean);
           if (m) {
             out.push({
@@ -281,13 +291,42 @@ export function cssRules() {
       },
     },
     {
+      id: "css/no-important-in-keyframes",
+      severity: "error",
+      description: "Prohibit !important inside @keyframes rules (invalid per CSS spec and ignored by browsers)",
+      run(repo) {
+        const out = [];
+        for (const f of repo.frontendCss) {
+          const clean = cleanedCss(f);
+          KEYFRAMES_BLOCK_RE.lastIndex = 0;
+          let m;
+          while ((m = KEYFRAMES_BLOCK_RE.exec(clean)) !== null) {
+            const idx = m[0].toLowerCase().indexOf("!important");
+            if (idx !== -1) {
+              out.push({
+                rule: "css/no-important-in-keyframes",
+                severity: "error",
+                repo: repo.name,
+                file: f.relPath,
+                line: lineNumberAt(clean, m.index + idx),
+                message: "uses !important inside @keyframes (ignored by browsers)",
+                hint: "remove !important from @keyframes declarations",
+              });
+              break;
+            }
+          }
+        }
+        return out;
+      },
+    },
+    {
       id: "css/no-100vh",
       severity: "warn",
       description: "Prefer dynamic viewport units (100dvh / 100svh) over 100vh for mobile viewport stability",
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = VIEWPORT_100VH_RE.exec(clean);
           if (m) {
             out.push({
@@ -311,7 +350,7 @@ export function cssRules() {
       run(repo) {
         const out = [];
         for (const f of repo.frontendCss) {
-          const clean = stripCssComments(f.content);
+          const clean = cleanedCss(f);
           const m = FLOAT_LAYOUT_RE.exec(clean);
           if (m) {
             out.push({
