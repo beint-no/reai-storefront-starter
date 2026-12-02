@@ -285,7 +285,7 @@ test("passes a clean modern ReAI storefront with 0 errors and 0 warnings", async
           <label for="email">Email</label>
           <input id="email" type="email">
           <a href="https://reai.no" target="_blank" rel="noopener noreferrer">ReAI</a>
-          <img src="/brand.woff2" alt="">
+          <img src="/brand.woff2" alt="" width="16" height="16">
         </body>
         </html>`,
     });
@@ -359,17 +359,26 @@ test("allRules returns non-empty catalog with unique ids", () => {
   assert.equal(oversized?.severity, "error");
 });
 
-test("html/button-type and assets/no-oversized-image fail as hard errors", async () => {
+test("html/button-type, assets/no-oversized-image, assets/kebab-case-filename, html/img-dimensions, html/no-multiple-h1, html/no-placeholder-text, and css/no-magic-z-index fail as hard errors", async () => {
   await withTempDir(async (dir) => {
     await writeFiles(dir, {
       "AGENTS.md": "# Severity test\n",
-      "public/big.jpg": "x".repeat(520 * 1024),
-      "public/index.html": `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T</title><meta name="description" content="D"></head><body><button>Click</button></body></html>`,
+      "public/Bad_Hero.jpg": "x".repeat(520 * 1024),
+      "public/styles.css": ".modal { z-index: 99999; }\n",
+      "public/index.html": `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T</title><meta name="description" content="D"></head><body><h1>One</h1><h1>Two</h1><p>Lorem ipsum dolor</p><img src="/Bad_Hero.jpg" alt="Hero"><button>Click</button></body></html>`,
     });
     const result = await lintRepo(dir);
-    const btn = result.findings.find((f) => f.rule === "html/button-type");
-    const img = result.findings.find((f) => f.rule === "assets/no-oversized-image");
-    assert.equal(btn?.severity, "error", "html/button-type must be severity error");
-    assert.equal(img?.severity, "error", "assets/no-oversized-image must be severity error");
+    for (const ruleId of [
+      "html/button-type",
+      "assets/no-oversized-image",
+      "assets/kebab-case-filename",
+      "html/img-dimensions",
+      "html/no-multiple-h1",
+      "html/no-placeholder-text",
+      "css/no-magic-z-index",
+    ]) {
+      const f = result.findings.find((x) => x.rule === ruleId);
+      assert.equal(f?.severity, "error", `${ruleId} must be severity error (got ${JSON.stringify(f)})`);
+    }
   });
 });

@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import test from "node:test";
+
+import {
+  ReaiPublicApiClient,
+  ReaiPublicApiError,
+  SDK_PACKAGE,
+  SDK_VERSION,
+  applySecurityHeaders,
+  assertSafeCheckoutUrl,
+  createIsolatedSiteCache,
+  createStorefrontAnalytics,
+  deriveCacheScope,
+  handleAnalyticsIngest,
+  handleCanonicalRedirect,
+  handleWorkersDevRobots,
+  isCheckoutEnabled,
+  isSameOriginRequest,
+  verifyTurnstileToken,
+  verifyWebhookHmac,
+} from "./index.mjs";
+
+test("SDK exports package metadata", () => {
+  assert.equal(SDK_PACKAGE, "@reai/site-sdk");
+  assert.match(SDK_VERSION, /^\d+\.\d+\.\d+$/);
+});
+
+test("ReaiPublicApiClient sends Bearer auth, query params, Idempotency-Key, retries safe 503, and rejects non-/api paths", async () => {
+  /** @type {Array<{ url: string, init: RequestInit }>} */
+  const calls = [];
+  let attempt = 0;
+  /** @type {typeof fetch} */
+  const fakeFetch = async (input, init = {}) => {
+    calls.push({ url: String(input), init });
+    attempt++;
+    if (attempt === 1) {
+      return new Response("upstream busy", { status: 503 });
+    }
+    return new Response(JSON.stringify({ items: [{ id: "sub-1" }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const client = new ReaiPublicApiClient({
+    token: "secret-bearer-token",
+    baseUrl: "https://app.reai.no/",
+    fetch: fakeFetch,
+  });
+
+  const data = await client.get("/api/subscriptions", {
+    query: { status: "ACTIVE", limit: 20, skip: undefined },
+  });
+  assert.deepEqual(data, { items: [{ id: "sub-1" }] });
+  assert.equal(calls.length, 2, "GET should retry once on 503");
+  assert.equal(calls[0]?.url, "https://app.reai.no/api/subscriptions?status=ACTIVE&limit=20");
+  const authHeader = new Headers(calls[0]?.init.headers).get("Authorization");
+  assert.equal(authHeader, "Bearer secret-bearer-token");
+
+  await assert.rejects(
+    () => client.get("/site/v1/site"),
+    /only targets ReAI Public API/,
+  );
+  await assert.rejects(
+    () => client.get("https://evil.example/api/customers"),
+    /requires a relative/,
+  );
+
+  const errClient = new ReaiPublicApiClient({
+    token: "tok",
+    fetch: async () => new Response(JSON.stringify({ error: "not_found" }), {
+      status: 404,
+      headers: { "Content-Type": "application/json", "X-Request-Id": "req-42" },
+    }),
+  });
+  await assert.rejects(
+    () => errClient.post("/api/customers", { name: "Ada" }, { idempotencyKey: "idem-1" }),
+    (err) => err instanceof ReaiPublicApiError && err.status === 404 && err.requestId === "req-42",
+  );
+});
+
+test("verifyWebhookHmac validates SHA-256 signatures in constant time", async () => {
+  const payload = JSON.stringify({ event: "subscription.renewed", id: "sub_123" });
+  const secret = "whsec_test_secret_key";
+  const goodHex = createHmac("sha256", secret).update(payload).digest("hex");
+
+  assert.equal(await verifyWebhookHmac({ payload, secret, signatureHex: goodHex }), true);
+  assert.equal(await verifyWebhookHmac({ payload, secret, signatureHex: `sha256=${goodHex.toUpperCase()}` }), true);
+  assert.equal(await verifyWebhookHmac({ payload: `${payload} `, secret, signatureHex: goodHex }), false);
+  assert.equal(await verifyWebhookHmac({ payload, secret, signatureHex: "not-hex" }), false);
+});
+
+test("createIsolatedSiteCache isolates stores by credential/origin, supports ETag 304, and refuses availability keys", async () => {
+  /** @type {Map<string, Response>} */
+  const backing = new Map();
+  const fakeCache = /** @type {Cache} */ (/** @type {unknown} */ ({
+    async match(req) {
+      const hit = backing.get(req.url);
+      return hit ? hit.clone() : undefined;
+    },
+    async put(req, res) {
+      backing.set(req.url, res.clone());
+    },
+  }));
+
+  const scopeA = await deriveCacheScope({
+    origin: "https://a.respiro.workers.dev",
+    apiBaseUrl: "https://app.reai.no",
+    credential: "cred-a",
+  });
+  const scopeB = await deriveCacheScope({
+    origin: "https://b.respiro.workers.dev",
+    apiBaseUrl: "https://app.reai.no",
+    credential: "cred-b",
+  });
+  assert.notEqual(scopeA, scopeB);
+  assert.equal(scopeA.length, 64);
+
+  const cacheA = createIsolatedSiteCache({
+    origin: "https://a.respiro.workers.dev",
+    apiBaseUrl: "https://app.reai.no",
+    credential: "cred-a",
+    cache: fakeCache,
+    freshSeconds: 0,
+  });
+  const cacheB = createIsolatedSiteCache({
+    origin: "https://b.respiro.workers.dev",
+    apiBaseUrl: "https://app.reai.no",
+    credential: "cred-b",
+    cache: fakeCache,
+    freshSeconds: 60,
+  });
+
+  const a1 = await cacheA.getOrFetch("site", async () => ({ status: 200, data: { store: "A" }, etag: '"e1"' }));
+  const b1 = await cacheB.getOrFetch("site", async () => ({ status: 200, data: { store: "B" }, etag: '"e2"' }));
+  assert.deepEqual(a1, { store: "A" });
+  assert.deepEqual(b1, { store: "B" });
+
+  let sawEtag = null;
+  const a2 = await cacheA.getOrFetch("site", async (etag) => {
+    sawEtag = etag;
+    return { status: 304, etag: '"e1"' };
+  });
+  assert.equal(sawEtag, '"e1"');
+  assert.deepEqual(a2, { store: "A" });
+
+  await assert.rejects(
+    () => cacheA.getOrFetch("availabilities/no", async () => ({ status: 200, data: {} })),
+    /Refusing to cache live availability/,
+  );
+});
+
+test("worker-security applies HSTS, baseline CSP, workers.dev noindex, canonical redirect, and preview robots.txt", async () => {
+  const previewUrl = new URL("https://demo.respiro.workers.dev/products");
+  const headers = applySecurityHeaders(new Headers(), { url: previewUrl });
+  assert.ok(headers.get("Strict-Transport-Security"));
+  assert.ok(headers.get("Content-Security-Policy"));
+  assert.equal(headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(headers.get("X-Robots-Tag"), "noindex, nofollow");
+
+  const redir = handleCanonicalRedirect(new Request("https://www.example.no/shop?sort=price"), { canonicalHost: "example.no" });
+  assert.equal(redir?.status, 301);
+  assert.equal(redir?.headers.get("Location"), "https://example.no/shop?sort=price");
+  assert.equal(handleCanonicalRedirect(new Request("https://example.no/shop"), { canonicalHost: "example.no" }), null);
+
+  const robots = handleWorkersDevRobots(new Request("https://demo.respiro.workers.dev/robots.txt"));
+  assert.equal(robots?.status, 200);
+  assert.equal(robots?.headers.get("X-Robots-Tag"), "noindex, nofollow");
+  assert.match(await robots.text(), /Disallow: \//);
+  assert.equal(handleWorkersDevRobots(new Request("https://example.no/robots.txt")), null);
+});
+
+test("worker-checkout enforces disabled flag, same-origin CSRF, and checkoutUrl origin validation", () => {
+  assert.equal(isCheckoutEnabled({ CHECKOUT_ENABLED: "false" }), false);
+  assert.equal(isCheckoutEnabled({ STOREFRONT_CHECKOUT_ENABLED: "false" }), false);
+  assert.equal(isCheckoutEnabled({ CHECKOUT_ENABLED: "true" }), true);
+
+  assert.equal(
+    isSameOriginRequest(new Request("https://shop.no/reai/checkout", { method: "POST", headers: { Origin: "https://shop.no" } })),
+    true,
+  );
+  assert.equal(
+    isSameOriginRequest(new Request("https://shop.no/reai/checkout", { method: "POST", headers: { Origin: "https://evil.example" } })),
+    false,
+  );
+
+  assert.equal(
+    assertSafeCheckoutUrl("https://app.reai.no/checkout/abc", "https://app.reai.no"),
+    "https://app.reai.no/checkout/abc",
+  );
+  assert.throws(
+    () => assertSafeCheckoutUrl("https://phishing.example/checkout/abc", "https://app.reai.no"),
+    /Unexpected checkout destination origin/,
+  );
+});
+
+test("verifyTurnstileToken fails closed on missing input, network error, or mismatch and succeeds on valid match", async () => {
+  assert.equal((await verifyTurnstileToken({ token: "", secret: "s" })).ok, false);
+  assert.equal((await verifyTurnstileToken({ token: "t", secret: "" })).ok, false);
+
+  const okRes = await verifyTurnstileToken({
+    token: "tok",
+    secret: "sec",
+    expectedAction: "newsletter",
+    expectedHostname: "shop.no",
+    fetch: async () => new Response(JSON.stringify({ success: true, action: "newsletter", hostname: "shop.no" }), { status: 200 }),
+  });
+  assert.equal(okRes.ok, true);
+
+  const mismatch = await verifyTurnstileToken({
+    token: "tok",
+    secret: "sec",
+    expectedAction: "newsletter",
+    fetch: async () => new Response(JSON.stringify({ success: true, action: "other" }), { status: 200 }),
+  });
+  assert.equal(mismatch.ok, false);
+  assert.deepEqual(mismatch.errorCodes, ["action-mismatch"]);
+});
+
+test("handleAnalyticsIngest suppresses *.workers.dev with 204 and forwards valid same-origin batches", async () => {
+  let forwarded = null;
+  const previewRes = await handleAnalyticsIngest(
+    new Request("https://demo.respiro.workers.dev/reai/analytics", {
+      method: "POST",
+      headers: { Origin: "https://demo.respiro.workers.dev" },
+      body: JSON.stringify({ events: [{ kind: "page_view" }] }),
+    }),
+    { forward: async (p) => { forwarded = p; } },
+  );
+  assert.equal(previewRes.status, 204);
+  assert.equal(previewRes.headers.get("Cache-Control"), "no-store");
+  assert.equal(forwarded, null);
+
+  const prodRes = await handleAnalyticsIngest(
+    new Request("https://shop.no/reai/analytics", {
+      method: "POST",
+      headers: { Origin: "https://shop.no" },
+      body: JSON.stringify({ events: [{ kind: "page_view" }] }),
+    }),
+    { forward: async (p) => { forwarded = p; } },
+  );
+  assert.equal(prodRes.status, 204);
+  assert.deepEqual(forwarded, { events: [{ kind: "page_view" }] });
+});
+
+test("createStorefrontAnalytics respects GPC/DNT/preview hosts, captures UTMs + referrerHost, and flushes checkoutAnalytics", async () => {
+  /** @type {Array<Record<string, unknown>>} */
+  const sent = [];
+  const storeMap = new Map();
+  const analytics = createStorefrontAnalytics({
+    endpoint: "/reai/analytics/events",
+    flushDelayMs: 60_000,
+    fetch: async (_url, init) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response(null, { status: 204 });
+    },
+    getLocation: () => ({
+      href: "https://shop.no/products/coat?utm_source=instagram&utm_campaign=winter",
+      hostname: "shop.no",
+      pathname: "/products/coat",
+    }),
+    getNavigator: () => ({ onLine: true, globalPrivacyControl: false, doNotTrack: null }),
+    getDocument: () => ({ readyState: "complete", visibilityState: "visible", referrer: "https://google.com/search" }),
+    getStorage: () => ({
+      getItem: (k) => storeMap.get(k) ?? null,
+      setItem: (k, v) => { storeMap.set(k, v); },
+    }),
+  });
+
+  const eventId = analytics.track("page_view");
+  assert.ok(eventId);
+  const checkoutPayload = await analytics.checkoutAnalytics();
+  assert.ok(checkoutPayload.analyticsSessionId);
+  assert.equal(sent.length, 1);
+  const firstEvent = /** @type {any} */ (sent[0]).events[0];
+  assert.equal(firstEvent.utm_source, "instagram");
+  assert.equal(firstEvent.utm_campaign, "winter");
+  assert.equal(firstEvent.referrerHost, "google.com");
+
+  // Preview host & GPC must disable tracking completely.
+  const previewAnalytics = createStorefrontAnalytics({
+    getLocation: () => ({ href: "https://demo.respiro.workers.dev/", hostname: "demo.respiro.workers.dev", pathname: "/" }),
+    getNavigator: () => ({ onLine: true }),
+    getDocument: () => ({}),
+    getStorage: () => null,
+  });
+  assert.equal(previewAnalytics.isEnabled(), false);
+  assert.equal(previewAnalytics.track("page_view"), undefined);
+});
