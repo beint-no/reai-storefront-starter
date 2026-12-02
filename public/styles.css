@@ -796,11 +796,11 @@ button.button { border: 0; cursor: pointer; font-family: inherit; }
   padding: 10px;
 }
 .catalog-mobile-dialog summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   padding: 16px 0;
   cursor: pointer;
-}
-.catalog-mobile-dialog summary span:last-child {
-  float: right;
 }
 .catalog-mobile-dialog small {
   margin-left: auto;
