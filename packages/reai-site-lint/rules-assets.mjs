@@ -137,8 +137,8 @@ export function assetRules() {
     },
     {
       id: "assets/no-oversized-image",
-      severity: "warn",
-      description: "Warn on raster images larger than 500 KB under public/ (excluding AVIF-backed source masters)",
+      severity: "error",
+      description: "Prohibit raster images larger than 500 KB under public/ (excluding AVIF-backed source masters)",
       run(repo) {
         const out = [];
         for (const a of repo.publicAssets) {
@@ -147,7 +147,7 @@ export function assetRules() {
             if (a.size > OVERSIZED_IMAGE_BYTES) {
               out.push({
                 rule: "assets/no-oversized-image",
-                severity: "warn",
+                severity: "error",
                 repo: repo.name,
                 file: a.relPath,
                 message: `raster image is ${Math.floor(a.size / 1024)} KB (exceeds 500 KB budget)`,

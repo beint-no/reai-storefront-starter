@@ -355,4 +355,21 @@ test("allRules returns non-empty catalog with unique ids", () => {
   assert.ok(rules.length >= 30);
   const ids = new Set(rules.map((r) => r.id));
   assert.equal(ids.size, rules.length);
+  const oversized = rules.find((r) => r.id === "assets/no-oversized-image");
+  assert.equal(oversized?.severity, "error");
+});
+
+test("html/button-type and assets/no-oversized-image fail as hard errors", async () => {
+  await withTempDir(async (dir) => {
+    await writeFiles(dir, {
+      "AGENTS.md": "# Severity test\n",
+      "public/big.jpg": "x".repeat(520 * 1024),
+      "public/index.html": `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>T</title><meta name="description" content="D"></head><body><button>Click</button></body></html>`,
+    });
+    const result = await lintRepo(dir);
+    const btn = result.findings.find((f) => f.rule === "html/button-type");
+    const img = result.findings.find((f) => f.rule === "assets/no-oversized-image");
+    assert.equal(btn?.severity, "error", "html/button-type must be severity error");
+    assert.equal(img?.severity, "error", "assets/no-oversized-image must be severity error");
+  });
 });

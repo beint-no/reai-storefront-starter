@@ -164,7 +164,7 @@ export function htmlRules() {
               reportedButtonType = true;
               out.push({
                 rule: "html/button-type",
-                severity: "warn",
+                severity: "error",
                 repo: repo.name,
                 file: f.relPath,
                 line: tok.line,
