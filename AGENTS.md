@@ -1,84 +1,19 @@
-# ReAI storefront source
+# Private ReAI storefront
 
-In the operational beint-no/reai-storefront-starter repository, refresh generic
-code from the public beint-no/reai-site-examples exporter. In a customer repository
-generated from this template, maintain merchant design and editorial content in
-that customer repository; ReAI remains the catalog and checkout source of truth.
-The GitHub template is public; keep the provisioning App's repository access and
-the existing runtime binding names intact. Never commit secrets or client data.
+Exported from the public storefront design. This is a standalone source tree; no hub or public repository checkout is required at runtime.
 
-Clients receive independently generated repositories. The private
-customer-sites hub is the only overall client submodule registry. This template
-is infrastructure and does not aggregate client source. Use dedicated worktrees,
-PRs and squash merges; run npm run check and a Wrangler dry run after refreshing.
+Run npm install once and commit package-lock.json; subsequent installs use npm ci. Run npm run check before changes are published. Copy .dev.vars.example to the ignored .dev.vars for local Worker development. Keep REAI_SITE_CREDENTIAL server-side and put it in a Cloudflare Worker secret for deployment.
 
-## Refresh the operational copy
+Replace the test Worker name, configure the Site preview/active domains, and fill in approved merchant details and policies in src/store-content.js before launch. Deploy only with authorized account credentials. Catalog, collection membership, filter attributes/options, variant prices, images and availability come from ReAI. The starter includes search/filter/sort, variant selection, a cart drawer plus a cart page, hosted checkout, newsletter consent and practical information pages. Mobile filters support apply/cancel; cart quantities update automatically with undo after removal. It preserves the Site market/language. A return redirect does not confirm payment or clear the cart.
 
-Run `npm run export -- storefront /absolute/new/export-directory` in the
-public source repo. Copy that output into a dedicated worktree of this repo,
-regenerate package-lock.json with npm install, run npm run check and a Wrangler
-dry run, review the diff and squash merge. Keep the template free of credentials and customer data.
+Newsletter signup is enabled by default and records explicit consent; a welcome email requires a configured ReAI flow. Optional stockNotificationsEnabled defaults to false: enable only with an active ReAI back-in-stock flow and approved privacy text. Stock alerts use separate consent and do not subscribe someone to the newsletter. Browser bundles never contain the Site credential.
 
-ReAI generates client repositories from this template, then installs
-the client Worker configuration and deployment workflow. The provisioning
-GitHub App must have access to this public template. Template updates do not
-overwrite existing client repositories.
+Signup forms email the typed address, so bots use them for subscription bombing, which damages the shared sending reputation. Before launch, create a Cloudflare Turnstile widget for the store domain, set its public key as turnstileSiteKey in src/store-content.js and its secret as the Worker secret TURNSTILE_SECRET_KEY; the Worker then rejects signups without a valid token for this hostname and form action. An optional NEWSLETTER_RATE_LIMIT rate-limit binding throttles repeated signups.
 
-Runtime bindings are REAI_API_BASE_URL and server-side REAI_SITE_CREDENTIAL.
-Never commit real credentials. The test Worker name is for local development;
-ReAI supplies the actual deployment identity for a generated client store.
+GitHub Actions checks, deployment and PR previews are manual-only. Pushes, PRs and merges do not start workflows. Use the local deployment and preview commands for normal work. The preview build runs without deployment credentials; the deploy job uses reviewed default-branch tooling. Signed GitHub Actions OIDC requests the trusted preview workflow in beint-no/reai-site-examples; customer repositories never receive Cloudflare credentials. The server supplies a PREVIEW credential with only site:read, commerce:catalog:read and commerce:availability:read. New module-created repositories are recognized automatically; independently created repositories must be registered for previews. Previews are noindex and reject orders, payments and form submissions. Manually dispatch PR previews with a pull request number; dispatch again after changes and after closing the PR to remove its preview.
 
-Each generated repository is independently usable. Customize src/store-content.js
-and public/styles.css, review merchant details/policies, run npm run check, and
-use the generated repository's approved publishing workflow.
+Keep the operator primary checkout on main, work in a dedicated worktree, and use pull requests and squash merges. Record approved business facts, content rules and launch constraints here; do not create a duplicate README.
 
-The starter includes collections, catalog search/filter/sort from backend data,
-variant prices and stock, image galleries, a cart drawer and full cart page,
-hosted checkout, newsletter consent, language/market selection and information
-pages. ReAI owns catalog data; store-content.js owns approved business copy.
-A checkout return alone never proves payment and does not clear the cart.
-Mobile filters keep a draft until Apply; Cancel/Escape discard it. Cart quantities
-update automatically, including removal at zero and undo of the last removed line.
-Catalog product links retain a validated local return path with filters, sort,
-market/language and a product anchor. Product search matches SKU and options on
-the same variant; language switches never rewrite content or education links.
-Demo lessons, fashion fixtures and checkout simulations are not part of this template.
+Direct Cloudflare access: npm run deploy:local, npm run preview:deploy -- design, and npm run preview:remove -- design work without GitHub Actions. Use --dry-run to validate without publishing. Authenticate with Wrangler login or CLOUDFLARE_API_TOKEN; set CLOUDFLARE_ACCOUNT_ID for previews. For catalog previews, set REAI_PREVIEW_CREDENTIAL_FILE to a token outside Git with only site:read, commerce:catalog:read and commerce:availability:read. Local previews use a local- namespace separate from manually dispatched PR previews.
 
-Newsletter signup is enabled by default and records explicit consent. Welcome
-emails require a configured ReAI flow. stockNotificationsEnabled defaults to
-false; enable only with an active back-in-stock flow and approved privacy text.
-Stock alerts require separate consent and never subscribe someone to a newsletter.
-
-## Manual GitHub Actions
-
-Checks, deployment and PR previews run only when explicitly dispatched. Pushes,
-pull requests and merges do not start workflows. Use the repository's local check,
-deployment and preview commands for normal work. A manual PR preview must be
-dispatched again after changes, and after closing a PR to remove it. Preview
-credentials stay in the trusted controller; previews remain read-only and noindex.
-
-## Direct Cloudflare commands
-
-These commands run from this repository and do not use GitHub Actions. Install
-with npm ci first. Authenticate using npm exec --yes --package=wrangler@4.169.1
--- wrangler login, or your CLOUDFLARE_API_TOKEN. Select the account with
-CLOUDFLARE_ACCOUNT_ID. Existing Worker secrets and domain configuration are retained.
-
-```sh
-npm run deploy:local -- --dry-run
-npm run deploy:local
-npm run preview:deploy -- design
-npm run preview:remove -- design
-```
-
-Deployment and preview creation run the relevant existing checks. --dry-run builds
-without publishing. Multi-site repositories require a site name; available names
-are in tools/worker-sites.json. Previews use a separate local- namespace, block
-writes and carry noindex. Removing one leaves manually dispatched PR previews intact.
-
-Catalog previews additionally need a PREVIEW Site credential with only site:read,
-commerce:catalog:read and commerce:availability:read. Set
-REAI_PREVIEW_CREDENTIAL_FILE to a token file outside Git, or provide
-REAI_PREVIEW_CREDENTIAL in your local environment. Never use the live Site token
-for a preview or commit a credential. Obtain the read-only credential through
-ReAI Site credential management.
+Integration guide: https://github.com/beint-no/reai-site-examples

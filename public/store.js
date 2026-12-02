@@ -4,6 +4,7 @@ import {
   rememberCartFocus,
   restoreCartFocus,
 } from "./assets/cart-controls.js";
+import { humanToken, spendHumanToken } from "./assets/turnstile.js";
 const CART_KEY = "reai-storefront-cart-v1";
 const CHECKOUT_KEY = "reai-storefront-checkout-key-v1";
 const SESSION_KEY = "reai-storefront-session-v1";
@@ -69,34 +70,119 @@ const money = (amount, formatContext) =>
     currency: formatContext.currency,
   }).format(amount);
 
-function analyticsSessionId() {
+const analyticsEnabled = () =>
+  !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+  !location.hostname.endsWith(".workers.dev") &&
+  navigator.globalPrivacyControl !== true &&
+  navigator.doNotTrack !== "1";
+
+const cleanTag = (value, max) => {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().slice(0, max).trim();
+  return trimmed || undefined;
+};
+
+const cleanReferrerHost = (value) => {
+  if (typeof value !== "string" || !value) return undefined;
   try {
-    const existing = sessionStorage.getItem(SESSION_KEY);
-    if (existing && UUID.test(existing)) return existing;
-    const created = crypto.randomUUID();
-    sessionStorage.setItem(SESSION_KEY, created);
-    return created;
+    const host = new URL(value).hostname.toLowerCase().replace(/^www\./, "");
+    const own = location.hostname.toLowerCase().replace(/^www\./, "");
+    return host && host !== own && host.length <= 253 ? host : undefined;
   } catch {
-    return null;
+    return undefined;
+  }
+};
+
+function currentLandingAttribution() {
+  const params = new URL(location.href).searchParams;
+  const out = {};
+  const utmSource = cleanTag(params.get("utm_source"), 100);
+  const utmMedium = cleanTag(params.get("utm_medium"), 100);
+  const utmCampaign = cleanTag(params.get("utm_campaign"), 150);
+  const utmContent = cleanTag(params.get("utm_content"), 150);
+  const utmTerm = cleanTag(params.get("utm_term"), 150);
+  const referrerHost = cleanReferrerHost(document.referrer);
+  if (utmSource) out.utmSource = utmSource;
+  if (utmMedium) out.utmMedium = utmMedium;
+  if (utmCampaign) out.utmCampaign = utmCampaign;
+  if (utmContent) out.utmContent = utmContent;
+  if (utmTerm) out.utmTerm = utmTerm;
+  if (referrerHost) out.referrerHost = referrerHost;
+  return out;
+}
+
+let analyticsSession = null;
+function initAnalyticsSession() {
+  if (analyticsSession) return analyticsSession;
+  let id = crypto.randomUUID();
+  let attr = null;
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (raw) {
+      if (UUID.test(raw)) {
+        id = raw;
+      } else {
+        const saved = JSON.parse(raw);
+        if (
+          saved &&
+          UUID.test(saved.id) &&
+          Date.now() - saved.at < 30 * 60 * 1000 &&
+          saved.at <= Date.now()
+        ) {
+          id = saved.id;
+          if (
+            saved.attr &&
+            typeof saved.attr === "object" &&
+            Object.keys(saved.attr).length
+          )
+            attr = saved.attr;
+        }
+      }
+    }
+    const resolvedAttr = attr || currentLandingAttribution();
+    analyticsSession = { id, attr: resolvedAttr };
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        id,
+        at: Date.now(),
+        ...(Object.keys(resolvedAttr).length ? { attr: resolvedAttr } : {}),
+      }),
+    );
+    return analyticsSession;
+  } catch {
+    analyticsSession = { id, attr: currentLandingAttribution() };
+    return analyticsSession;
   }
 }
 
+function checkoutAnalytics() {
+  if (!analyticsEnabled()) return {};
+  const session = initAnalyticsSession();
+  return { analyticsSessionId: session.id, ...session.attr };
+}
+
 function trackEvent(kind, extra = {}) {
-  if (navigator.doNotTrack === "1" || location.hostname.endsWith(".workers.dev"))
-    return;
-  const sessionId = analyticsSessionId();
-  if (!sessionId) return;
+  if (!analyticsEnabled()) return;
+  const session = initAnalyticsSession();
   const event = {
     id: crypto.randomUUID(),
-    sessionId,
+    sessionId: session.id,
     kind,
     path: location.pathname || "/",
     ...extra,
   };
+  if (kind === "page_view") {
+    const recipient = new URL(location.href).searchParams.get(
+      "campaign_recipient",
+    );
+    if (recipient && UUID.test(recipient)) event.campaignRecipient = recipient;
+    Object.assign(event, session.attr);
+  }
   fetch(route("/reai/analytics"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ events: [event] }),
+    body: JSON.stringify({ events: [event], emailVisitTracking: true }),
     keepalive: true,
   }).catch(() => {});
 }
@@ -165,10 +251,10 @@ updateCount();
 
 const productPageNode = document.querySelector("[data-analytics-product-id]");
 const pageProductId = productPageNode?.dataset.analyticsProductId;
-trackEvent(
-  pageProductId && UUID.test(pageProductId) ? "product_view" : "page_view",
-  pageProductId && UUID.test(pageProductId) ? { productId: pageProductId } : {},
-);
+trackEvent("page_view");
+if (pageProductId && UUID.test(pageProductId)) {
+  trackEvent("product_view", { productId: pageProductId });
+}
 
 const dialog = document.querySelector("[data-cart-dialog]");
 let opener;
@@ -554,7 +640,7 @@ checkoutButton?.addEventListener("click", async () => {
         "Content-Type": "application/json",
         "Idempotency-Key": checkoutIdempotencyKey(),
       },
-      body: JSON.stringify({ lines: readCart() }),
+      body: JSON.stringify({ lines: readCart(), ...checkoutAnalytics() }),
     });
     const result = await response.json();
     if (!response.ok || !result.checkoutUrl) {
@@ -597,6 +683,7 @@ document
       button.disabled = true;
       status.textContent = text.signingUp;
       try {
+        const turnstileToken = await humanToken(form);
         const response = await fetch(
           route(
             form.hasAttribute("data-stock-signup")
@@ -614,9 +701,11 @@ document
               ...(form.hasAttribute("data-stock-signup")
                 ? { variantId: form.elements.variantId.value }
                 : {}),
+              ...(turnstileToken ? { turnstileToken } : {}),
             }),
           },
         );
+        spendHumanToken(form);
         const result = await response.json();
         if (!response.ok || result.accepted !== true)
           throw new Error("Signup unavailable");
