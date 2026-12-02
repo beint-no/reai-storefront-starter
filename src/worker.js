@@ -982,7 +982,10 @@ async function writeCacheEntry(cacheKey, data, etag = null) {
 async function siteCachePrefix(origin, apiUrl, credential) {
   const scope = new TextEncoder().encode(JSON.stringify([origin, apiUrl, credential]));
   const digest = await crypto.subtle.digest("SHA-256", scope);
-  return `https://reai-site-cache.invalid/${new Uint8Array(digest).toHex()}`;
+  const hex = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return `https://reai-site-cache.invalid/${hex}`;
 }
 
 async function getCachedSite(client, cachePrefix, ctx) {

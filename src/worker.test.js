@@ -938,3 +938,73 @@ test("supports /reai/cart-quote, /reai/analytics, Idempotency-Key validation, an
   assert.equal(checkoutPayload.utmCampaign, "winter_2026");
   assert.equal(checkoutPayload.referrerHost, "instagram.com");
 });
+
+test("isolates site and storefront edge cache entries across stores sharing caches.default", async (context) => {
+  const entries = new Map();
+  const originalCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      async match(req) {
+        const hit = entries.get(req.url);
+        return hit ? hit.clone() : undefined;
+      },
+      async put(req, res) {
+        entries.set(req.url, res.clone());
+      },
+    },
+  };
+  context.after(() => {
+    globalThis.caches = originalCaches;
+  });
+
+  context.mock.method(globalThis, "fetch", async (input, init) => {
+    const auth = init?.headers?.get?.("Authorization") || "";
+    const url = String(input);
+    const isOliven = auth.includes("cred-oliven");
+    if (url.endsWith("/site")) {
+      return Response.json({
+        ...site,
+        name: isOliven ? "Oliven Store" : "Tezzy Store",
+      });
+    }
+    if (url.includes("/availability")) {
+      return Response.json({ variants: [] });
+    }
+    return Response.json({
+      ...store,
+      products: [
+        {
+          ...store.products[0],
+          id: isOliven ? "p-oliven" : "p-tezzy",
+          handle: isOliven ? "oliven-oil" : "tezzy-cap",
+          title: isOliven ? "Oliven Oil" : "Tezzy Cap",
+        },
+      ],
+    });
+  });
+
+  const olivenRes = await worker.fetch(
+    new Request("https://oliven-as.respiro.workers.dev/"),
+    { ...configured, REAI_SITE_CREDENTIAL: "cred-oliven" },
+  );
+  const olivenHtml = await olivenRes.text();
+  assert.match(olivenHtml, /Oliven Oil/);
+  assert.doesNotMatch(olivenHtml, /Tezzy Cap/);
+
+  const tezzyRes = await worker.fetch(
+    new Request("https://tezzy-as.respiro.workers.dev/"),
+    { ...configured, REAI_SITE_CREDENTIAL: "cred-tezzy" },
+  );
+  const tezzyHtml = await tezzyRes.text();
+  assert.match(tezzyHtml, /Tezzy Cap/);
+  assert.doesNotMatch(tezzyHtml, /Oliven Oil/);
+
+  // Same origin with a rotated or preview credential must also stay isolated
+  const rotatedRes = await worker.fetch(
+    new Request("https://oliven-as.respiro.workers.dev/"),
+    { ...configured, REAI_SITE_CREDENTIAL: "cred-tezzy" },
+  );
+  const rotatedHtml = await rotatedRes.text();
+  assert.match(rotatedHtml, /Tezzy Cap/);
+  assert.doesNotMatch(rotatedHtml, /Oliven Oil/);
+});
