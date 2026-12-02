@@ -93,7 +93,7 @@ const cleanReferrerHost = (value) => {
   }
 };
 
-function currentLandingAttribution() {
+function currentLandingAttribution(includeReferrer) {
   const params = new URL(location.href).searchParams;
   const out = {};
   const utmSource = cleanTag(params.get("utm_source"), 100);
@@ -101,7 +101,9 @@ function currentLandingAttribution() {
   const utmCampaign = cleanTag(params.get("utm_campaign"), 150);
   const utmContent = cleanTag(params.get("utm_content"), 150);
   const utmTerm = cleanTag(params.get("utm_term"), 150);
-  const referrerHost = cleanReferrerHost(document.referrer);
+  const referrerHost = includeReferrer
+    ? cleanReferrerHost(document.referrer)
+    : undefined;
   if (utmSource) out.utmSource = utmSource;
   if (utmMedium) out.utmMedium = utmMedium;
   if (utmCampaign) out.utmCampaign = utmCampaign;
@@ -115,12 +117,14 @@ let analyticsSession = null;
 function initAnalyticsSession() {
   if (analyticsSession) return analyticsSession;
   let id = crypto.randomUUID();
+  let existingSession = false;
   let attr = null;
   try {
     const raw = sessionStorage.getItem(SESSION_KEY);
     if (raw) {
       if (UUID.test(raw)) {
         id = raw;
+        existingSession = true;
       } else {
         const saved = JSON.parse(raw);
         if (
@@ -130,6 +134,7 @@ function initAnalyticsSession() {
           saved.at <= Date.now()
         ) {
           id = saved.id;
+          existingSession = true;
           if (
             saved.attr &&
             typeof saved.attr === "object" &&
@@ -139,7 +144,7 @@ function initAnalyticsSession() {
         }
       }
     }
-    const resolvedAttr = attr || currentLandingAttribution();
+    const resolvedAttr = attr || currentLandingAttribution(!existingSession);
     analyticsSession = { id, attr: resolvedAttr };
     sessionStorage.setItem(
       SESSION_KEY,
@@ -151,7 +156,7 @@ function initAnalyticsSession() {
     );
     return analyticsSession;
   } catch {
-    analyticsSession = { id, attr: currentLandingAttribution() };
+    analyticsSession = { id, attr: currentLandingAttribution(true) };
     return analyticsSession;
   }
 }
