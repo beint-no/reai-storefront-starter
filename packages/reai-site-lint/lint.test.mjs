@@ -74,6 +74,7 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
         alert("hi");
         debugger;
         eval("1+1");
+        setTimeout("console.error(1)", 10);
         obj.__proto__ = {};
         export default {
           async fetch(req, env, ctx) {
@@ -92,6 +93,9 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
       "public/old.bmp": "bm",
       "public/hero.jpg": "x".repeat(600 * 1024),
       "public/font.ttf": "ttf",
+      "public/huge.css": ".x { color: red; }\n".repeat(9000),
+      "public/huge.js": "const x = 1;\n".repeat(9000),
+      "public/legacy.js": "// uses lazysizes and jquery.min.js\n",
       "public/styles.css": `
         @import url("https://fonts.googleapis.com/css2?family=Inter");
         @font-face { font-family: "Demo"; src: url("/font.woff2"); }
@@ -103,18 +107,22 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
           min-height: 100vh;
           float: left;
           color: #12345;
+          width: expression(document.body.clientWidth);
           background: url("/missing-bg.webp");
         }
       `,
       "public/index.html": `<!doctype html>
         <html>
         <head>
+          <meta http-equiv="refresh" content="5;url=https://other.example">
           <link rel="stylesheet" href="/missing.css">
           <script src="https://unpkg.com/foo/bar.js"></script>
         </head>
         <body>
           <label for="missing-input">Email</label>
-          <div id="dup"></div><div id="dup"></div>
+          <div id="dup" tabindex="3"></div><div id="dup"></div>
+          <iframe src="https://example.com/embed"></iframe>
+          <button>No Type</button>
           <video autoplay src="/clip.mp4"></video>
           <center><img src="http://cdn.example.com/a.jpg"></center>
           <a href="#">Dead</a>
@@ -161,6 +169,7 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
       "css/font-display-swap",
       "css/no-invalid-hex",
       "css/no-important-in-keyframes",
+      "css/no-css-expression",
       "css/no-100vh",
       "css/no-float-layout",
       "html/local-asset-exists",
@@ -180,8 +189,13 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
       "html/no-nested-interactive",
       "html/label-for-exists",
       "html/no-sync-script-in-head",
+      "html/no-meta-refresh",
+      "html/no-positive-tabindex",
+      "html/no-unlabeled-iframe",
+      "html/button-type",
       "html/viewport-meta",
       "js/no-unsafe-sinks",
+      "js/no-implied-eval",
       "js/no-var",
       "js/no-console-log",
       "js/no-alert-confirm-prompt",
@@ -190,6 +204,9 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
       "js/no-ts-ignore",
       "js/no-empty-catch",
       "assets/no-legacy-bitmap",
+      "assets/max-css-size",
+      "assets/max-js-size",
+      "assets/no-legacy-libraries",
       "assets/prefer-avif",
       "assets/no-oversized-image",
       "assets/prefer-woff2-fonts",
@@ -251,6 +268,8 @@ test("passes a clean modern ReAI storefront with 0 errors and 0 warnings", async
         .hero { display: grid; gap: 1rem; min-height: 100dvh; overflow-wrap: anywhere; transition: opacity 150ms ease; color: #112233; }
       `,
       "public/brand.woff2": "woff2",
+      "public/hero.jpg": "x".repeat(600 * 1024),
+      "public/hero.jpg.1440.deadbeef12345678.avif": "avif-rendition",
       "public/app.js": `const ready = true;\nif (!ready) console.error("not ready");\n`,
       "public/index.html": `<!doctype html>
         <html lang="nb">

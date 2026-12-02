@@ -52,6 +52,10 @@ export function htmlRules() {
           let reportedNestedInteractive = false;
           let reportedExternalCdn = false;
           let reportedSyncScript = false;
+          let reportedMetaRefresh = false;
+          let reportedPositiveTabindex = false;
+          let reportedUnlabeledIframe = false;
+          let reportedButtonType = false;
           let inHead = false;
 
           for (const tok of tokens) {
@@ -106,6 +110,18 @@ export function htmlRules() {
 
             if (tok.name === "meta") {
               if ((tok.attrs.get("charset") || "").toLowerCase() === "utf-8") hasCharset = true;
+              if (!reportedMetaRefresh && (tok.attrs.get("http-equiv") || "").toLowerCase() === "refresh") {
+                reportedMetaRefresh = true;
+                out.push({
+                  rule: "html/no-meta-refresh",
+                  severity: "error",
+                  repo: repo.name,
+                  file: f.relPath,
+                  line: tok.line,
+                  message: 'uses <meta http-equiv="refresh"> redirect',
+                  hint: "use HTTP 301/308 redirects in the Cloudflare Worker instead of meta refresh (WCAG & SEO)",
+                });
+              }
               const metaName = (tok.attrs.get("name") || "").toLowerCase();
               const metaContent = (tok.attrs.get("content") || "").trim();
               if (metaName === "viewport") {
@@ -113,6 +129,48 @@ export function htmlRules() {
                 if (ZOOM_LOCK_RE.test(metaContent)) viewportZoomLockedLine = tok.line;
               }
               if (metaName === "description" && metaContent) hasMetaDesc = true;
+            }
+
+            if (!reportedPositiveTabindex && tok.attrs.has("tabindex")) {
+              const ti = Number.parseInt((tok.attrs.get("tabindex") || "").trim(), 10);
+              if (Number.isInteger(ti) && ti > 0) {
+                reportedPositiveTabindex = true;
+                out.push({
+                  rule: "html/no-positive-tabindex",
+                  severity: "error",
+                  repo: repo.name,
+                  file: f.relPath,
+                  line: tok.line,
+                  message: `uses positive tabindex="${ti}"`,
+                  hint: 'use only tabindex="0" or tabindex="-1" and preserve natural DOM focus order',
+                });
+              }
+            }
+
+            if (tok.name === "iframe" && !reportedUnlabeledIframe && !(tok.attrs.get("title") || "").trim()) {
+              reportedUnlabeledIframe = true;
+              out.push({
+                rule: "html/no-unlabeled-iframe",
+                severity: "error",
+                repo: repo.name,
+                file: f.relPath,
+                line: tok.line,
+                message: "<iframe> is missing a non-empty title attribute",
+                hint: 'add title="..." describing the embedded content for screen readers (WCAG 4.1.2)',
+              });
+            }
+
+            if (tok.name === "button" && !reportedButtonType && !tok.attrs.has("type")) {
+              reportedButtonType = true;
+              out.push({
+                rule: "html/button-type",
+                severity: "warn",
+                repo: repo.name,
+                file: f.relPath,
+                line: tok.line,
+                message: "<button> is missing an explicit type attribute",
+                hint: 'set type="button", type="submit", or type="reset" to prevent accidental form submissions',
+              });
             }
 
             if (!reportedDeprecated && DEPRECATED_TAGS.has(tok.name)) {
