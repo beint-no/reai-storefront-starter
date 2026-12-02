@@ -29,6 +29,33 @@ export function wranglerAndStructureRules() {
       },
     },
     {
+      id: "site-api/no-nonprod-api-url",
+      severity: "error",
+      description: "Production wrangler.jsonc vars must never point REAI_API_BASE_URL / REAI_BASE_URL at localhost, ngrok, or plain http://",
+      run(repo) {
+        const out = [];
+        for (const w of repo.wranglers) {
+          if (w.parseErr || w.isTemplate) continue;
+          for (const key of ["REAI_API_BASE_URL", "REAI_BASE_URL"]) {
+            const val = String(w.vars[key] || "").trim();
+            if (!val) continue;
+            const lower = val.toLowerCase();
+            if (lower.startsWith("http://") || lower.includes("localhost") || lower.includes("127.0.0.1") || lower.includes("ngrok")) {
+              out.push({
+                rule: "site-api/no-nonprod-api-url",
+                severity: "error",
+                repo: repo.name,
+                file: w.relPath,
+                message: `vars.${key} points to non-production URL "${val}"`,
+                hint: 'set "https://app.reai.no" in wrangler.jsonc vars and keep local overrides in ignored .dev.vars',
+              });
+            }
+          }
+        }
+        return out;
+      },
+    },
+    {
       id: "wrangler/no-hardcoded-secrets",
       severity: "error",
       description: "Secrets and Site API tokens must never be committed in wrangler.jsonc vars",

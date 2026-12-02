@@ -5,6 +5,7 @@ const LEGACY_VAR_RE = /^\s*var\s+[A-Za-z_$]/m;
 const CONSOLE_LOG_RE = /\bconsole\.log\s*\(/;
 const BLOCKING_DIALOG_RE = /\b(?:window\.)?(?:alert|confirm|prompt)\s*\(/;
 const DEBUGGER_RE = /\bdebugger\s*;/;
+const PROTO_OR_WITH_RE = /\.__proto__\b|\bwith\s*\(/;
 const TS_IGNORE_RE = /@ts-(?:ignore|nocheck)\b/;
 const EMPTY_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 
@@ -131,6 +132,29 @@ export function jsRules() {
               line: lineNumberAt(f.content, m.index),
               message: "contains leftover debugger; statement",
               hint: "remove debugger; before committing or deploying",
+            });
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "js/no-proto-or-with",
+      severity: "error",
+      description: "Prohibit legacy __proto__ access and with() statements in modern JS",
+      run(repo) {
+        const out = [];
+        for (const f of [...repo.frontendJs, ...repo.workerSources]) {
+          const m = PROTO_OR_WITH_RE.exec(f.content);
+          if (m) {
+            out.push({
+              rule: "js/no-proto-or-with",
+              severity: "error",
+              repo: repo.name,
+              file: f.relPath,
+              line: lineNumberAt(f.content, m.index),
+              message: `uses deprecated/unsafe "${m[0].trim()}"`,
+              hint: "use Object.getPrototypeOf() / Object.create(null) instead of __proto__, and explicit bindings instead of with()",
             });
           }
         }

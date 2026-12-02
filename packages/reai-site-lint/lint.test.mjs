@@ -60,7 +60,7 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
         name: "bad-store",
         main: "./src/missing-worker.js",
         workers_dev: true,
-        vars: { REAI_SITE_CREDENTIAL: "hardcoded-secret", CHECKOUT_ENABLED: "true" },
+        vars: { REAI_SITE_CREDENTIAL: "hardcoded-secret", REAI_API_BASE_URL: "http://localhost:8080", CHECKOUT_ENABLED: "true" },
         previews: { vars: { REAI_API_BASE_URL: "https://app.reai.no" } },
         routes: [{ pattern: "shop.example" }, { pattern: "www.shop.example" }],
       }),
@@ -74,6 +74,7 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
         alert("hi");
         debugger;
         eval("1+1");
+        obj.__proto__ = {};
         export default {
           async fetch(req, env, ctx) {
             const k = \`https://reai-starter-cache.invalid/site/\${host}\`;
@@ -88,10 +89,13 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
           }
         };
       `,
+      "public/old.bmp": "bm",
+      "public/hero.jpg": "x".repeat(600 * 1024),
+      "public/font.ttf": "ttf",
       "public/styles.css": `
         @import url("https://fonts.googleapis.com/css2?family=Inter");
         @font-face { font-family: "Demo"; src: url("/font.woff2"); }
-        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes spin { to { transform: rotate(360deg) !important; } }
         .card {
           -webkit-transition: opacity 0.2s;
           word-wrap: break-word;
@@ -125,6 +129,7 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
 
     const mustCatch = [
       "wrangler/no-hardcoded-secrets",
+      "site-api/no-nonprod-api-url",
       "wrangler/observability",
       "wrangler/previews-checkout-disabled",
       "structure/agents-md",
@@ -155,6 +160,7 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
       "css/prefers-reduced-motion",
       "css/font-display-swap",
       "css/no-invalid-hex",
+      "css/no-important-in-keyframes",
       "css/no-100vh",
       "css/no-float-layout",
       "html/local-asset-exists",
@@ -173,14 +179,20 @@ test("catches every CSS, HTML, JS, Worker, Site API, Wrangler, and Structure ant
       "html/no-autoplay-unmuted-video",
       "html/no-nested-interactive",
       "html/label-for-exists",
+      "html/no-sync-script-in-head",
       "html/viewport-meta",
       "js/no-unsafe-sinks",
       "js/no-var",
       "js/no-console-log",
       "js/no-alert-confirm-prompt",
       "js/no-debugger",
+      "js/no-proto-or-with",
       "js/no-ts-ignore",
       "js/no-empty-catch",
+      "assets/no-legacy-bitmap",
+      "assets/prefer-avif",
+      "assets/no-oversized-image",
+      "assets/prefer-woff2-fonts",
     ];
 
     for (const rule of mustCatch) {
