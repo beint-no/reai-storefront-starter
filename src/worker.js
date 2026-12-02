@@ -1,4 +1,8 @@
 import { ReaiSiteClient } from "../packages/reai-site-client/client.mjs";
+import {
+  deriveCacheScope,
+  escapeHtml,
+} from "../packages/reai-site-sdk/index.mjs";
 import { storeContent } from "./store-content.js";
 import { language, ui } from "./ui-copy.js";
 import { humanCheckFailed } from "./turnstile.js";
@@ -40,20 +44,6 @@ const SECURITY_HEADERS = {
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
 };
-
-function escapeHtml(value) {
-  return String(value ?? "").replace(
-    /[&<>"']/g,
-    (character) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[character],
-  );
-}
 
 function escapeXml(value) {
   return escapeHtml(value).replaceAll("&#39;", "&apos;");
@@ -980,11 +970,7 @@ async function writeCacheEntry(cacheKey, data, etag = null) {
 }
 
 async function siteCachePrefix(origin, apiUrl, credential) {
-  const scope = new TextEncoder().encode(JSON.stringify([origin, apiUrl, credential]));
-  const digest = await crypto.subtle.digest("SHA-256", scope);
-  const hex = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+  const hex = await deriveCacheScope({ origin, apiBaseUrl: apiUrl, credential });
   return `https://reai-site-cache.invalid/${hex}`;
 }
 

@@ -14,6 +14,7 @@ Zero-dependency, composable ESM building blocks for ReAI customer sites on Cloud
   - `isCheckoutEnabled`, `isSameOriginRequest`, `assertSafeCheckoutUrl` (`worker-checkout.mjs`): checkout safety guards.
   - `verifyTurnstileToken` (`worker-turnstile.mjs`): fail-closed Turnstile verification.
   - `handleAnalyticsIngest` (`worker-analytics.mjs`): `/reai/analytics` proxy with `*.workers.dev` 204 suppression.
+  - `createStaticSiteWorker` (`worker-static.mjs`): complete static-site Cloudflare Worker factory built on `worker-security.mjs`.
   - `createStorefrontAnalytics` (`browser-analytics.mjs`): selector-free browser analytics transport (respects GPC/DNT, captures UTM + `referrerHost` + `campaign_recipient`, batches with retry, 200 ms checkout cap).
   - `mountTurnstileWidget` (`browser-turnstile.mjs`): selector-free browser Turnstile loader.
 - **Per-site (stays in each site repo — never shared rigidly):**
@@ -28,7 +29,7 @@ Each release tag `sdk-vX.Y.Z` on `beint-no/reai-site-examples` attaches an immut
 npm run build:sdk-release
 
 # Install or upgrade any site with SHA-256 verification:
-node tools/sync-sdk.mjs --version 1.2.0 --dir /path/to/site
+node tools/sync-sdk.mjs --version 1.3.0 --dir /path/to/site
 ```
 
 Never edit files inside `packages/reai-site-sdk/` directly in a customer site repo (`sdk/manifest-integrity` enforces checksum integrity against `sdk-manifest.json`) — pass options/callbacks from your site's `worker.js` or `store.js`, or upstream improvements to `beint-no/reai-site-examples` and bump the release version.
