@@ -12,6 +12,7 @@ const KEYFRAMES_BLOCK_RE = /@keyframes[^{]+\{(?:[^{}]|\{[^{}]*\})*\}/gi;
 const FONT_FACE_BLOCK_RE = /@font-face\s*\{([^}]*)\}/gi;
 const INVALID_HEX_RE = /:[^;{}]*#(?:[0-9a-f]{5}|[0-9a-f]{7})\b/i;
 const CSS_EXPRESSION_RE = /\bexpression\s*\(|(?:^|[;\s{])behavior\s*:|-moz-binding\s*:/i;
+const MAGIC_Z_INDEX_RE = /\bz-index\s*:\s*(\d+)\b/gi;
 const VIEWPORT_100VH_RE = /\b100vh\b/i;
 const FLOAT_LAYOUT_RE = /\bfloat\s*:\s*(?:left|right)\b/i;
 
@@ -339,6 +340,33 @@ export function cssRules() {
               message: `uses obsolete/unsafe CSS directive "${m[0].trim()}"`,
               hint: "remove legacy expression()/behavior:/-moz-binding: directives and use standard CSS",
             });
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "css/no-magic-z-index",
+      severity: "error",
+      description: "Prohibit extreme z-index values (> 9999) that signal stacking-context arms races",
+      run(repo) {
+        const out = [];
+        for (const f of repo.frontendCss) {
+          const clean = cleanedCss(f);
+          for (const m of clean.matchAll(MAGIC_Z_INDEX_RE)) {
+            const val = Number.parseInt(m[1] || "0", 10);
+            if (val > 9999) {
+              out.push({
+                rule: "css/no-magic-z-index",
+                severity: "error",
+                repo: repo.name,
+                file: f.relPath,
+                line: lineNumberAt(clean, m.index ?? 0),
+                message: `uses extreme z-index: ${val} (exceeds 9999)`,
+                hint: "define a small semantic z-index scale in :root (e.g. 10, 20, 30, 40) or use top-layer <dialog>/popover",
+              });
+              break;
+            }
           }
         }
         return out;

@@ -17,3 +17,11 @@ Keep the operator primary checkout on main, work in a dedicated worktree, and us
 Direct Cloudflare access: npm run deploy:local, npm run preview:deploy -- design, and npm run preview:remove -- design work without GitHub Actions. Use --dry-run to validate without publishing. Authenticate with Wrangler login or CLOUDFLARE_API_TOKEN; set CLOUDFLARE_ACCOUNT_ID for previews. For catalog previews, set REAI_PREVIEW_CREDENTIAL_FILE to a token outside Git with only site:read, commerce:catalog:read and commerce:availability:read. Local previews use a local- namespace separate from manually dispatched PR previews.
 
 Integration guide: https://github.com/beint-no/reai-site-examples
+
+## Shared SDK (`@reai/site-sdk`, GitHub Releases)
+
+Shared plumbing lives in `packages/reai-site-sdk/` (Site API client, ReAI Public API `/api/*` client for Worker backend integrations, SHA-256 tenant-isolated `caches.default`, security headers, checkout guards, fail-closed Turnstile, and selector-free browser analytics).
+
+- Do **not** edit files inside `packages/reai-site-sdk/` directly — pass options/callbacks from your site's `src/worker.js` or `public/assets/*.js`, or upstream improvements to `beint-no/reai-site-examples`.
+- Upgrade to a pinned GitHub Release tag (no npm required):
+  `curl -fsSL https://github.com/beint-no/reai-site-examples/releases/download/sdk-v1.0.0/reai-site-sdk-v1.0.0.tar.gz | tar -xz`

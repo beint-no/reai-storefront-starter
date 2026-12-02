@@ -1,4 +1,4 @@
-import { scanHtml } from "./html-scanner.mjs";
+import { lineNumberAt, scanHtml } from "./html-scanner.mjs";
 import { splitPublicPath } from "./rules-css.mjs";
 
 const DEPRECATED_TAGS = new Set([
@@ -11,6 +11,8 @@ const STATIC_ASSET_EXT_RE = /\.(?:css|js|mjs|svg|png|webp|jpg|jpeg|avif|woff2|ic
 const DOCTYPE_RE = /<!doctype\s+html>/i;
 const TITLE_RE = /<title\b[^>]*>([^<]+)<\/title>/i;
 const ZOOM_LOCK_RE = /(?:user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0)?\b)/i;
+const PLACEHOLDER_TEXT_RE = /lorem\s+ipsum|\b(?:TODO|FIXME)\s*:|via\.placeholder\.com/i;
+const STRIP_COMMENTS_RAWTEXT_RE = /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>/gi;
 
 /** @returns {import("./lint.mjs").LintRule[]} */
 export function htmlRules() {
@@ -56,6 +58,9 @@ export function htmlRules() {
           let reportedPositiveTabindex = false;
           let reportedUnlabeledIframe = false;
           let reportedButtonType = false;
+          let reportedImgDims = false;
+          let h1Count = 0;
+          let reportedMultiH1 = false;
           let inHead = false;
 
           for (const tok of tokens) {
@@ -210,17 +215,47 @@ export function htmlRules() {
               if (target) labelFors.push({ id: target, line: tok.line });
             }
 
-            if (tok.name === "img" && !reportedImgAlt && !tok.attrs.has("alt")) {
-              reportedImgAlt = true;
-              out.push({
-                rule: "html/img-alt",
-                severity: "error",
-                repo: repo.name,
-                file: f.relPath,
-                line: tok.line,
-                message: "contains <img> without an alt attribute",
-                hint: 'add descriptive alt="..." text for content images, or alt="" for decorative images',
-              });
+            if (tok.name === "h1") {
+              h1Count++;
+              if (h1Count > 1 && !reportedMultiH1) {
+                reportedMultiH1 = true;
+                out.push({
+                  rule: "html/no-multiple-h1",
+                  severity: "error",
+                  repo: repo.name,
+                  file: f.relPath,
+                  line: tok.line,
+                  message: "HTML document contains multiple <h1> elements",
+                  hint: "use a single primary <h1> per page and <h2>-<h6> for section hierarchy",
+                });
+              }
+            }
+
+            if (tok.name === "img") {
+              if (!reportedImgAlt && !tok.attrs.has("alt")) {
+                reportedImgAlt = true;
+                out.push({
+                  rule: "html/img-alt",
+                  severity: "error",
+                  repo: repo.name,
+                  file: f.relPath,
+                  line: tok.line,
+                  message: "contains <img> without an alt attribute",
+                  hint: 'add descriptive alt="..." text for content images, or alt="" for decorative images',
+                });
+              }
+              if (!reportedImgDims && (!tok.attrs.has("width") || !tok.attrs.has("height"))) {
+                reportedImgDims = true;
+                out.push({
+                  rule: "html/img-dimensions",
+                  severity: "error",
+                  repo: repo.name,
+                  file: f.relPath,
+                  line: tok.line,
+                  message: "<img> is missing explicit width and/or height attributes",
+                  hint: "add intrinsic width and height attributes to prevent Cumulative Layout Shift (CLS)",
+                });
+              }
             }
 
             if (tok.name === "video" && !reportedVideo && tok.attrs.has("autoplay") && !tok.attrs.has("muted")) {
@@ -330,6 +365,21 @@ export function htmlRules() {
                 }
               }
             }
+          }
+
+          // Check visible HTML text (outside comments/scripts/styles) for leftover placeholder copy.
+          const visibleText = f.content.replace(STRIP_COMMENTS_RAWTEXT_RE, (m) => m.replace(/[^\n]/g, " "));
+          const phMatch = PLACEHOLDER_TEXT_RE.exec(visibleText);
+          if (phMatch) {
+            out.push({
+              rule: "html/no-placeholder-text",
+              severity: "error",
+              repo: repo.name,
+              file: f.relPath,
+              line: lineNumberAt(visibleText, phMatch.index),
+              message: `contains leftover placeholder text "${phMatch[0]}"`,
+              hint: "replace Lorem ipsum / TODO / FIXME / placeholder.com markers with real storefront content",
+            });
           }
 
           // Cross-check <label for="x"> against collected IDs in the document.

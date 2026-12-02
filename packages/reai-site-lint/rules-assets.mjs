@@ -3,6 +3,7 @@ const MAX_CSS_BYTES = 150 * 1024;
 const MAX_JS_BYTES = 100 * 1024;
 const SOCIAL_OR_FAVICON_RE = /(?:^|\/)(?:favicon|apple-touch-icon|og[-_.]|social[-_.]|icon-\d|mask-icon|mstile|android-chrome|manifest)/i;
 const LEGACY_LIBRARY_RE = /lazysizes|jquery(?:\.min)?\.js|moment(?:\.min)?\.js/i;
+const KEBAB_FILENAME_RE = /^[a-z0-9][a-z0-9.-]*$/;
 
 /**
  * Returns true if a raster image under public/ already has an AVIF sibling rendition
@@ -24,6 +25,32 @@ function hasAvifSibling(asset, allAssets) {
 /** @returns {import("./lint.mjs").LintRule[]} */
 export function assetRules() {
   return [
+    {
+      id: "assets/kebab-case-filename",
+      severity: "error",
+      description: "Require lowercase ASCII kebab-case filenames (^[a-z0-9][a-z0-9.-]*$) for public images, fonts, CSS, and JS",
+      run(repo) {
+        const out = [];
+        /** @param {string} relPath */
+        const checkPath = (relPath) => {
+          const base = relPath.slice(relPath.lastIndexOf("/") + 1);
+          if (!KEBAB_FILENAME_RE.test(base)) {
+            out.push({
+              rule: "assets/kebab-case-filename",
+              severity: "error",
+              repo: repo.name,
+              file: relPath,
+              message: `filename "${base}" is not lowercase ASCII kebab-case`,
+              hint: "rename using only lowercase letters, digits, hyphens (-), and dots (.) to avoid case-sensitivity 404s and URL encoding bugs",
+            });
+          }
+        };
+        for (const a of repo.publicAssets) checkPath(a.relPath);
+        for (const f of repo.frontendCss) checkPath(f.relPath);
+        for (const f of repo.frontendJs) checkPath(f.relPath);
+        return out;
+      },
+    },
     {
       id: "assets/no-legacy-bitmap",
       severity: "error",
