@@ -1,0 +1,178 @@
+import path from "node:path";
+import { existsSync } from "node:fs";
+
+/** @param {string} key */
+function isSecretVarName(key) {
+  const u = key.toUpperCase();
+  if (["REAI_SITE_CREDENTIAL", "REAI_SITE_TOKEN", "TURNSTILE_SECRET_KEY", "RESEND_API_KEY"].includes(u)) return true;
+  return u.includes("SECRET") || u.includes("PRIVATE_KEY") || u.includes("PASSWORD") || u.endsWith("_TOKEN") || u.endsWith("_API_KEY");
+}
+
+/** @returns {import("./lint.mjs").LintRule[]} */
+export function wranglerAndStructureRules() {
+  return [
+    {
+      id: "wrangler/valid-jsonc",
+      severity: "error",
+      description: "All wrangler*.jsonc files must parse cleanly as valid JSONC",
+      run(repo) {
+        return repo.wranglers
+          .filter((w) => w.parseErr)
+          .map((w) => ({
+            rule: "wrangler/valid-jsonc",
+            severity: "error",
+            repo: repo.name,
+            file: w.relPath,
+            message: `failed to parse JSONC: ${w.parseErr}`,
+            hint: "fix syntax errors in wrangler.jsonc",
+          }));
+      },
+    },
+    {
+      id: "wrangler/no-hardcoded-secrets",
+      severity: "error",
+      description: "Secrets and Site API tokens must never be committed in wrangler.jsonc vars",
+      run(repo) {
+        const out = [];
+        for (const w of repo.wranglers) {
+          if (w.parseErr) continue;
+          for (const [k, v] of Object.entries(w.vars)) {
+            if (isSecretVarName(k) && String(v).trim() !== "") {
+              out.push({
+                rule: "wrangler/no-hardcoded-secrets",
+                severity: "error",
+                repo: repo.name,
+                file: w.relPath,
+                message: `vars.${k} looks like a secret committed in wrangler config`,
+                hint: `remove ${k} from wrangler.jsonc vars and set it via \`npx wrangler secret put ${k}\``,
+              });
+            }
+          }
+          for (const [k, v] of Object.entries(w.previewVars)) {
+            if (isSecretVarName(k) && String(v).trim() !== "") {
+              out.push({
+                rule: "wrangler/no-hardcoded-secrets",
+                severity: "error",
+                repo: repo.name,
+                file: w.relPath,
+                message: `previews.vars.${k} looks like a secret committed in wrangler config`,
+                hint: `remove ${k} from wrangler.jsonc previews.vars and use Cloudflare Worker secrets`,
+              });
+            }
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "wrangler/observability",
+      severity: "error",
+      description: "Every Worker wrangler config must enable observability ({ enabled: true })",
+      run(repo) {
+        const out = [];
+        for (const w of repo.wranglers) {
+          if (w.parseErr) continue;
+          if (w.observability !== true) {
+            out.push({
+              rule: "wrangler/observability",
+              severity: "error",
+              repo: repo.name,
+              file: w.relPath,
+              message: 'missing or disabled observability ({ "enabled": true })',
+              hint: 'add "observability": { "enabled": true } to wrangler.jsonc',
+            });
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "wrangler/previews-checkout-disabled",
+      severity: "error",
+      description: "Site API wrangler configs with previews.vars must disable checkout in preview environments",
+      run(repo) {
+        if (!repo.hasSiteApi) return [];
+        const out = [];
+        for (const w of repo.wranglers) {
+          if (w.parseErr || w.isTemplate || !w.hasPreviews) continue;
+          if (
+            w.previewVars.CHECKOUT_ENABLED !== "false" &&
+            w.previewVars.DEMO_CHECKOUT_ENABLED !== "false" &&
+            w.previewVars.STOREFRONT_CHECKOUT_ENABLED !== "false" &&
+            w.previewVars.REAI_MANAGED_PREVIEWS !== "true"
+          ) {
+            out.push({
+              rule: "wrangler/previews-checkout-disabled",
+              severity: "error",
+              repo: repo.name,
+              file: w.relPath,
+              message: 'previews.vars does not set CHECKOUT_ENABLED: "false"',
+              hint: 'add "CHECKOUT_ENABLED": "false" under previews.vars so preview deployments cannot submit live orders',
+            });
+          }
+        }
+        return out;
+      },
+    },
+    {
+      id: "structure/agents-md",
+      severity: "error",
+      description: "Every site repository must have a root AGENTS.md documenting site kind, owners, and deploy steps",
+      run(repo) {
+        if (!repo.absPath) return [];
+        if (repo.agentsDocs.some((d) => d.relPath === "AGENTS.md")) return [];
+        return [{
+          rule: "structure/agents-md",
+          severity: "error",
+          repo: repo.name,
+          file: "AGENTS.md",
+          message: "missing root AGENTS.md",
+          hint: "add AGENTS.md at the repository root documenting tenant/site IDs, data owners, and check/deploy commands",
+        }];
+      },
+    },
+    {
+      id: "structure/site-client-path",
+      severity: "error",
+      description: "Site API repositories must keep the generated client at packages/reai-site-client/client.mjs (storefront URL routes stay flexible)",
+      run(repo) {
+        if (!repo.hasSiteApi) return [];
+        const hasCanonical = repo.clientSources.some(
+          (s) => s.relPath === "packages/reai-site-client/client.mjs" || s.relPath.endsWith("/packages/reai-site-client/client.mjs"),
+        );
+        if (hasCanonical) return [];
+        return [{
+          rule: "structure/site-client-path",
+          severity: "error",
+          repo: repo.name,
+          message: "Site API repository is missing the canonical client at packages/reai-site-client/client.mjs",
+          hint: "keep the generated ReAI Site API client at packages/reai-site-client/client.mjs",
+        }];
+      },
+    },
+    {
+      id: "structure/wrangler-entrypoints",
+      severity: "error",
+      description: "Every non-template wrangler*.jsonc main entrypoint must exist on disk",
+      run(repo) {
+        if (!repo.absPath) return [];
+        const out = [];
+        for (const w of repo.wranglers) {
+          if (w.parseErr || w.isTemplate || !w.main) continue;
+          const target = path.resolve(path.dirname(w.absPath), w.main);
+          if (!existsSync(target)) {
+            out.push({
+              rule: "structure/wrangler-entrypoints",
+              severity: "error",
+              repo: repo.name,
+              file: w.relPath,
+              message: `wrangler main entrypoint "${w.main}" does not exist on disk`,
+              hint: `fix "main" in ${w.relPath} or restore the missing Worker file`,
+            });
+          }
+        }
+        return out;
+      },
+    },
+  ];
+}

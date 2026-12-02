@@ -7,6 +7,9 @@
   "observability": {
     "enabled": true
   },
+  "build": {
+    "command": "node packages/reai-site-lint/cli.mjs --dir ."
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
