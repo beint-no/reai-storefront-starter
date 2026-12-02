@@ -1,0 +1,13 @@
+{
+  "name": "@reai/site-lint",
+  "version": "1.0.0",
+  "description": "Zero-dependency, ultra-fast build-time linter for ReAI storefronts (CSS, HTML, JS/JSDoc, Cloudflare Workers, Site API)",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "reai-site-lint": "./cli.mjs"
+  },
+  "exports": {
+    ".": "./lint.mjs"
+  }
+}
