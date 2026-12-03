@@ -1,9 +1,9 @@
-import { ReaiSiteClient } from "../packages/reai-site-client/client.mjs";
+import { ReaiSiteClient } from "../reai/client/index.mjs";
 import {
   createReaiClients,
   deriveCacheScope,
   escapeHtml,
-} from "../packages/reai-site-sdk/index.mjs";
+} from "../reai/sdk/index.mjs";
 import { storeContent } from "./store-content.js";
 import { language, ui } from "./ui-copy.js";
 import { humanCheckFailed } from "./turnstile.js";

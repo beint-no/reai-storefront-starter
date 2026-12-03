@@ -161,7 +161,7 @@ export class ReaiPublicApiClient {
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#maxRetries = Math.max(0, Math.min(3, options.maxRetries ?? 1));
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
-    this.#userAgent = options.userAgent || "reai-site-sdk/1.1";
+    this.#userAgent = options.userAgent || "reai-site-sdk/2.0";
   }
 
   get baseUrl() {

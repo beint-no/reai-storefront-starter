@@ -28,11 +28,13 @@ import {
   handleCanonicalRedirect,
   handlePublicAssetRoutes,
   handleWorkersDevRobots,
+  html,
   htmlResponse,
   isCheckoutEnabled,
   isSameOriginRequest,
   jsonResponse,
   mount,
+  rawHtml,
   resolveReaiApiBaseUrl,
   verifyTurnstileToken,
   verifyWebhookHmac,
@@ -347,6 +349,10 @@ test("ReaiPublicApiClient enforces redirect: manual, X-Tenant-Id header, paginat
 
 test("worker-html and worker-response escape XSS/JSON-LD, build XML sitemaps, and enforce headers", async () => {
   assert.equal(escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  assert.equal(
+    html`<p>${"<script>x</script>"}${false}${null}${[rawHtml("<b>ok</b>"), "&"]}</p>`,
+    "<p>&lt;script&gt;x&lt;/script&gt;<b>ok</b>&amp;</p>",
+  );
   const ld = escapeJsonLd({ name: "</script><script>alert(1)</script>" });
   assert.ok(!ld.includes("</script>"), "escapeJsonLd must neutralize closing script tags");
 

@@ -14,7 +14,7 @@ import {
   applySecurityHeaders,
   handleCanonicalRedirect,
   handleWorkersDevRobots,
-} from "./worker-security.mjs";
+} from "./security.mjs";
 
 const DEFAULT_STATIC_ASSET_RE =
   /\.(?:avif|css|eot|gif|ico|jpe?g|js|json|map|mp4|ogg|otf|png|svg|ttf|webm|webp|woff2?)$/i;

@@ -1,6 +1,6 @@
 // @ts-check
 
-import { ReaiSiteClient } from "./client.mjs";
+import { ReaiSiteClient } from "./index.mjs";
 
 const client = new ReaiSiteClient({ token: "type-test" });
 
