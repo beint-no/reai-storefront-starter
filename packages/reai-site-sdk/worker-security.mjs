@@ -81,3 +81,51 @@ export function handleWorkersDevRobots(request) {
     headers,
   });
 }
+
+/**
+ * Wrap any Response (including env.ASSETS.fetch responses or custom HTML/redirect responses)
+ * to guarantee HTTPS HSTS, baseline security headers, and *.workers.dev X-Robots-Tag noindex.
+ * Existing response headers are preserved unless overwrite is true; X-Robots-Tag on *.workers.dev
+ * is always enforced.
+ * @param {Response} response
+ * @param {URL | string} urlOrString
+ * @param {{
+ *   csp?: string,
+ *   applyDefaultCsp?: boolean,
+ *   permissionsPolicy?: string,
+ *   referrerPolicy?: string,
+ *   hsts?: string,
+ *   frameOptions?: string,
+ *   overwrite?: boolean,
+ * }} [options]
+ * @returns {Response}
+ */
+export function finalizeResponse(response, urlOrString, options = {}) {
+  const url = urlOrString instanceof URL ? urlOrString : new URL(urlOrString);
+  const headers = new Headers(response.headers);
+  const set = (name, value) => {
+    if (options.overwrite || !headers.has(name)) {
+      headers.set(name, value);
+    }
+  };
+  if (options.csp || options.applyDefaultCsp) {
+    set("Content-Security-Policy", options.csp ?? DEFAULT_CSP);
+  }
+  set("X-Content-Type-Options", "nosniff");
+  set("Referrer-Policy", options.referrerPolicy ?? DEFAULT_REFERRER_POLICY);
+  set("Permissions-Policy", options.permissionsPolicy ?? DEFAULT_PERMISSIONS_POLICY);
+  if (options.frameOptions) {
+    set("X-Frame-Options", options.frameOptions);
+  }
+  if (url.protocol === "https:") {
+    set("Strict-Transport-Security", options.hsts ?? DEFAULT_HSTS);
+  }
+  if (url.hostname.endsWith(".workers.dev")) {
+    headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}

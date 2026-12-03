@@ -1,2 +1,6 @@
 REAI_API_BASE_URL=http://localhost:8080
 REAI_SITE_CREDENTIAL=replace-with-a-site-credential
+# Optional: enable only when this Worker also calls the ReAI Public API (/api/*)
+# using createReaiClients(env) / createPublicApiClientFromEnv(env) from @reai/site-sdk.
+# REAI_API_TOKEN=replace-with-a-public-api-token
+# REAI_TENANT_ID=

@@ -358,14 +358,34 @@ export class ReaiPublicApiClient {
 
 /**
  * Build a ReaiPublicApiClient directly from Cloudflare Worker `env` bindings.
+ * When `optional` is true and no token is present, returns `null` instead of throwing.
  * @param {Record<string, unknown>} env
- * @param {{ tokenKey?: string, baseUrlKey?: string, tenantIdKey?: string, fetch?: typeof fetch, timeoutMs?: number }} [options]
+ * @param {{
+ *   tokenKey?: string,
+ *   fallbackTokenKeys?: string[],
+ *   baseUrlKey?: string,
+ *   tenantIdKey?: string,
+ *   fetch?: typeof fetch,
+ *   timeoutMs?: number,
+ *   optional?: boolean,
+ * }} [options]
+ * @returns {ReaiPublicApiClient | null}
  */
 export function createPublicApiClientFromEnv(env, options = {}) {
-  const tokenKey = options.tokenKey ?? "REAI_API_TOKEN";
+  const tokenKeys = [options.tokenKey ?? "REAI_API_TOKEN", ...(options.fallbackTokenKeys ?? [])];
   const baseUrlKey = options.baseUrlKey ?? "REAI_API_BASE_URL";
   const tenantIdKey = options.tenantIdKey ?? "REAI_TENANT_ID";
-  const token = typeof env?.[tokenKey] === "string" ? env[tokenKey] : "";
+  let token = "";
+  for (const key of tokenKeys) {
+    const val = env?.[key];
+    if (typeof val === "string" && val.trim() !== "") {
+      token = val.trim();
+      break;
+    }
+  }
+  if (!token && options.optional) {
+    return null;
+  }
   const baseUrl = typeof env?.[baseUrlKey] === "string" && env[baseUrlKey] ? env[baseUrlKey] : DEFAULT_BASE_URL;
   const rawTenant = env?.[tenantIdKey];
   /** @type {ReaiPublicApiClientOptions} */

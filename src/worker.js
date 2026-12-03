@@ -1,5 +1,6 @@
 import { ReaiSiteClient } from "../packages/reai-site-client/client.mjs";
 import {
+  createReaiClients,
   deriveCacheScope,
   escapeHtml,
 } from "../packages/reai-site-sdk/index.mjs";
@@ -1262,11 +1263,11 @@ async function handle(request, env, url, ctx) {
     const baseUrl = new URL(env.REAI_API_BASE_URL);
     if (!["http:", "https:"].includes(baseUrl.protocol))
       throw new Error("Invalid API URL");
-    const client = new ReaiSiteClient({
-      baseUrl: baseUrl.href,
-      token: env.REAI_SITE_CREDENTIAL,
-      timeoutMs: 15_000,
+    const { site: client } = createReaiClients(env, {
+      siteTimeoutMs: 15_000,
     });
+    if (!(client instanceof ReaiSiteClient))
+      throw new Error("Store is not configured");
     if (url.pathname === "/reai/analytics") {
       const body = await boundedJson(request, 8_192);
       const batch = sanitizeAnalyticsBatch(body);
