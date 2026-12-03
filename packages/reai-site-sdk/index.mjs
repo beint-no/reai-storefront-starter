@@ -24,10 +24,17 @@ export {
   handleWorkersDevRobots,
 } from "./worker-security.mjs";
 export { buildSitemapXml, escapeHtml, escapeJsonLd } from "./worker-html.mjs";
-export { htmlResponse, jsonResponse, withAssetHeaders } from "./worker-response.mjs";
+export {
+  DEFAULT_PUBLIC_ASSET_CACHE,
+  handlePublicAssetRoutes,
+  htmlResponse,
+  jsonResponse,
+  withAssetHeaders,
+} from "./worker-response.mjs";
 export { assertSafeCheckoutUrl, isCheckoutEnabled, isSameOriginRequest } from "./worker-checkout.mjs";
 export { verifyTurnstileToken } from "./worker-turnstile.mjs";
 export { handleAnalyticsIngest } from "./worker-analytics.mjs";
 export { DEFAULT_STATIC_CSP, createStaticSiteWorker } from "./worker-static.mjs";
 export { createStorefrontAnalytics } from "./browser-analytics.mjs";
+export { clear, el, mount } from "./browser-dom.mjs";
 export { loadTurnstileApi, mountTurnstileWidget } from "./browser-turnstile.mjs";

@@ -8,6 +8,8 @@ import { applySecurityHeaders } from "./worker-security.mjs";
 const STATIC_ASSET_RE =
   /\.(?:avif|css|ico|jpe?g|js|mjs|json|map|mp4|png|svg|webm|webp|woff2)$/i;
 
+export const DEFAULT_PUBLIC_ASSET_CACHE = "public, max-age=86400";
+
 /**
  * Build an HTML Response with ReAI baseline security headers and safe Cache-Control defaults.
  * @param {string} html
@@ -84,6 +86,68 @@ export function withAssetHeaders(response, request, options = {}) {
     headers.set("Cache-Control", "no-store");
   }
   return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+/**
+ * Serve explicitly allowlisted public assets (such as email logos or verification files)
+ * directly from `env.ASSETS` before auth/password gates, with baseline security headers
+ * and explicit Cache-Control (`public, max-age=86400` by default).
+ *
+ * Accepts either:
+ * - an array/Set of exact pathnames served as-is from `env.ASSETS` (e.g. `["/email-logo.png"]`), or
+ * - an alias map from public pathname to `env.ASSETS` pathname
+ *   (e.g. `{ "/lopeklar-epostlogo.png": "/assets/img/email-logo.png" }`).
+ *
+ * Returns `null` when the request method is not GET/HEAD or the pathname is not in `routes`.
+ *
+ * @param {Request} request
+ * @param {{ ASSETS?: { fetch(input: Request | string): Promise<Response> } }} env
+ * @param {readonly string[] | ReadonlySet<string> | Record<string, string>} routes
+ * @param {{
+ *   cacheControl?: string,
+ *   csp?: string,
+ * }} [options]
+ * @returns {Promise<Response | null>}
+ */
+export async function handlePublicAssetRoutes(request, env, routes, options = {}) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return null;
+  }
+  const url = new URL(request.url);
+  /** @type {string | null} */
+  let assetPath = null;
+  if (routes instanceof Set) {
+    if (routes.has(url.pathname)) assetPath = url.pathname;
+  } else if (Array.isArray(routes)) {
+    if (routes.includes(url.pathname)) assetPath = url.pathname;
+  } else if (routes && typeof routes === "object") {
+    if (Object.hasOwn(routes, url.pathname)) {
+      const target = /** @type {Record<string, string>} */ (routes)[url.pathname];
+      if (typeof target === "string" && target.startsWith("/")) {
+        assetPath = target;
+      }
+    }
+  }
+  if (!assetPath) {
+    return null;
+  }
+  if (!env?.ASSETS?.fetch) {
+    throw new Error("handlePublicAssetRoutes requires an env.ASSETS binding");
+  }
+  const assetUrl = new URL(assetPath, url.origin);
+  const assetRequest = new Request(assetUrl.toString(), { method: request.method });
+  const response = await env.ASSETS.fetch(assetRequest);
+  const headers = new Headers(response.headers);
+  applySecurityHeaders(headers, options.csp ? { url, csp: options.csp } : { url });
+  headers.set(
+    "Cache-Control",
+    response.ok ? (options.cacheControl ?? DEFAULT_PUBLIC_ASSET_CACHE) : "no-store",
+  );
+  return new Response(request.method === "HEAD" ? null : response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,

@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import test from "node:test";
 
 import {
+  DEFAULT_PUBLIC_ASSET_CACHE,
   REAI_ENV_BINDINGS,
   ReaiPublicApiClient,
   ReaiPublicApiError,
@@ -11,6 +12,7 @@ import {
   applySecurityHeaders,
   assertSafeCheckoutUrl,
   buildSitemapXml,
+  clear,
   createIsolatedSiteCache,
   createPublicApiClientFromEnv,
   createReaiClients,
@@ -18,16 +20,19 @@ import {
   createStaticSiteWorker,
   createStorefrontAnalytics,
   deriveCacheScope,
+  el,
   escapeHtml,
   escapeJsonLd,
   finalizeResponse,
   handleAnalyticsIngest,
   handleCanonicalRedirect,
+  handlePublicAssetRoutes,
   handleWorkersDevRobots,
   htmlResponse,
   isCheckoutEnabled,
   isSameOriginRequest,
   jsonResponse,
+  mount,
   resolveReaiApiBaseUrl,
   verifyTurnstileToken,
   verifyWebhookHmac,
@@ -492,4 +497,149 @@ test("createReaiClients wires Site API and opt-in Public API from canonical env 
   assert.ok(dual.publicApi);
   await dual.publicApi.get("/api/invoices");
   assert.deepEqual(seenAuth, ["Bearer legacy-public-token"]);
+});
+
+test("handlePublicAssetRoutes serves allowlisted paths & aliases with security headers and 24h Cache-Control", async () => {
+  /** @type {string[]} */
+  const fetched = [];
+  const env = {
+    ASSETS: {
+      /** @param {Request | string} input */
+      async fetch(input) {
+        const req = input instanceof Request ? input : new Request(input);
+        const u = new URL(req.url);
+        fetched.push(`${req.method} ${u.pathname}`);
+        if (u.pathname === "/assets/img/email-logo.png") {
+          return new Response("PNG", { status: 200, headers: { "Content-Type": "image/png" } });
+        }
+        return new Response("Not Found", { status: 404 });
+      },
+    },
+  };
+
+  // Alias map (e.g. /lopeklar-epostlogo.png -> /assets/img/email-logo.png)
+  const hit = await handlePublicAssetRoutes(
+    new Request("https://lopeklar.no/lopeklar-epostlogo.png?v=1"),
+    env,
+    { "/lopeklar-epostlogo.png": "/assets/img/email-logo.png" },
+  );
+  assert.ok(hit);
+  assert.equal(hit.status, 200);
+  assert.equal(await hit.text(), "PNG");
+  assert.equal(hit.headers.get("Cache-Control"), DEFAULT_PUBLIC_ASSET_CACHE);
+  assert.equal(hit.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.ok(hit.headers.get("Strict-Transport-Security"));
+  assert.equal(fetched[0], "GET /assets/img/email-logo.png");
+
+  // Non-matching path returns null so gate/router runs
+  const miss = await handlePublicAssetRoutes(
+    new Request("https://lopeklar.no/private"),
+    env,
+    { "/lopeklar-epostlogo.png": "/assets/img/email-logo.png" },
+  );
+  assert.equal(miss, null);
+
+  // POST returns null
+  const postMiss = await handlePublicAssetRoutes(
+    new Request("https://lopeklar.no/lopeklar-epostlogo.png", { method: "POST" }),
+    env,
+    { "/lopeklar-epostlogo.png": "/assets/img/email-logo.png" },
+  );
+  assert.equal(postMiss, null);
+
+  // Array form + workers.dev noindex + 404 no-store
+  const missingOnDisk = await handlePublicAssetRoutes(
+    new Request("https://demo.respiro.workers.dev/missing.png", { method: "HEAD" }),
+    env,
+    ["/missing.png"],
+  );
+  assert.ok(missingOnDisk);
+  assert.equal(missingOnDisk.status, 404);
+  assert.equal(missingOnDisk.headers.get("Cache-Control"), "no-store");
+  assert.equal(missingOnDisk.headers.get("X-Robots-Tag"), "noindex, nofollow");
+});
+
+test("browser-dom el(), mount(), and clear() build safe DOM trees without innerHTML and reject javascript: URLs", () => {
+  const prevDoc = globalThis.document;
+  /** @param {string} tag */
+  const makeNode = (tag) => {
+    /** @type {any} */
+    const node = {
+      tagName: tag.toUpperCase(),
+      className: "",
+      dataset: {},
+      style: {},
+      /** @type {Record<string, string>} */
+      attrs: {},
+      /** @type {any[]} */
+      children: [],
+      /** @type {Record<string, Function[]>} */
+      listeners: {},
+      /** @param {string} k @param {string} v */
+      setAttribute(k, v) { this.attrs[k] = v; },
+      /** @param {any} c */
+      appendChild(c) {
+        if (c.isFragment) this.children.push(...c.children);
+        else this.children.push(c);
+        return c;
+      },
+      /** @param {...any} items */
+      replaceChildren(...items) {
+        this.children = [];
+        for (const item of items) this.appendChild(item);
+      },
+      /** @param {string} ev @param {Function} fn */
+      addEventListener(ev, fn) {
+        (this.listeners[ev] ||= []).push(fn);
+      },
+    };
+    return node;
+  };
+  /** @type {any} */ (globalThis).document = {
+    createElement: makeNode,
+    /** @param {string} text */
+    createTextNode: (text) => ({ nodeType: 3, textContent: text }),
+    createDocumentFragment: () => ({
+      isFragment: true,
+      /** @type {any[]} */
+      children: [],
+      /** @param {any} c */
+      appendChild(c) { this.children.push(c); return c; },
+    }),
+  };
+  try {
+    let clicked = 0;
+    const btn = el(
+      "button",
+      {
+        type: "button",
+        class: "cta",
+        disabled: false,
+        hidden: true,
+        dataset: { id: "42" },
+        onClick: () => { clicked++; },
+      },
+      "Buy <script>alert(1)</script>",
+    );
+    assert.equal(btn.tagName, "BUTTON");
+    assert.equal(btn.className, "cta");
+    assert.equal(btn.attrs["type"], "button");
+    assert.equal(btn.attrs["hidden"], "");
+    assert.equal("disabled" in btn.attrs, false);
+    assert.equal(btn.dataset.id, "42");
+    assert.equal(btn.children[0].nodeType, 3);
+    assert.equal(btn.children[0].textContent, "Buy <script>alert(1)</script>");
+    btn.listeners["click"][0]();
+    assert.equal(clicked, 1);
+
+    assert.throws(() => el("a", { href: "javascript:alert(1)" }, "bad"), /unsafe URL/);
+
+    const container = makeNode("div");
+    mount(container, btn, "tail");
+    assert.equal(container.children.length, 2);
+    clear(container);
+    assert.equal(container.children.length, 0);
+  } finally {
+    /** @type {any} */ (globalThis).document = prevDoc;
+  }
 });

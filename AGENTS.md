@@ -4,7 +4,7 @@ Exported from the public storefront design. This is a standalone source tree; no
 
 ## Workflow & checks
 
-Run npm install once and commit package-lock.json; subsequent installs use npm ci. Run npm run check before changes are published (it runs the pinned `reai-site-lint` Go binary via `tools/lint.mjs`, syntax checks, tests, and a Wrangler dry-run; `wrangler.jsonc` `build.command` also runs the linter automatically before local `wrangler dev` and `wrangler deploy`). Never silence a lint rule without fixing the root cause. Keep `packages/reai-site-sdk/` unmodified (upgrade via `npm run sync:sdk -- --version X.Y.Z`). Copy .dev.vars.example to the ignored .dev.vars for local Worker development.
+Run npm install once and commit package-lock.json; subsequent installs use npm ci. Run npm run check before changes are published (it runs the pinned `reai-site-lint` Go binary via `tools/lint.mjs`, syntax checks, tests, and a Wrangler dry-run; `wrangler.jsonc` `build.command` also runs the linter automatically before local `wrangler dev` and `wrangler deploy`). Never silence a lint rule without fixing the root cause. Keep `packages/reai-site-sdk/` unmodified (upgrade via `npm run sync:sdk -- --version X.Y.Z`). Use SDK primitives instead of ad-hoc Worker/DOM boilerplate: `handlePublicAssetRoutes(request, env, routes)` for unauthenticated public assets (e.g. email logos or verification files served with 24h `Cache-Control` before any password/auth gate), and `<template>`, `el()`/`mount()` from `@reai/site-sdk`, `createElement()`, `textContent`, and `replaceChildren()` instead of `innerHTML`. Copy .dev.vars.example to the ignored .dev.vars for local Worker development.
 
 ## ReAI APIs (Site API + Backend Public API)
 
