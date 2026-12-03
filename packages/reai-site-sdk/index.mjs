@@ -6,6 +6,12 @@ export {
   createPublicApiClientFromEnv,
   verifyWebhookHmac,
 } from "./public-api-client.mjs";
+export {
+  REAI_ENV_BINDINGS,
+  createReaiClients,
+  createSiteApiClientFromEnv,
+  resolveReaiApiBaseUrl,
+} from "./worker-clients.mjs";
 export { createIsolatedSiteCache, deriveCacheScope } from "./worker-cache.mjs";
 export {
   DEFAULT_CSP,
@@ -13,6 +19,7 @@ export {
   DEFAULT_PERMISSIONS_POLICY,
   DEFAULT_REFERRER_POLICY,
   applySecurityHeaders,
+  finalizeResponse,
   handleCanonicalRedirect,
   handleWorkersDevRobots,
 } from "./worker-security.mjs";

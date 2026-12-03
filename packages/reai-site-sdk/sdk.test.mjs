@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import test from "node:test";
 
 import {
+  REAI_ENV_BINDINGS,
   ReaiPublicApiClient,
   ReaiPublicApiError,
   SDK_PACKAGE,
@@ -12,10 +13,14 @@ import {
   buildSitemapXml,
   createIsolatedSiteCache,
   createPublicApiClientFromEnv,
+  createReaiClients,
+  createSiteApiClientFromEnv,
+  createStaticSiteWorker,
   createStorefrontAnalytics,
   deriveCacheScope,
   escapeHtml,
   escapeJsonLd,
+  finalizeResponse,
   handleAnalyticsIngest,
   handleCanonicalRedirect,
   handleWorkersDevRobots,
@@ -23,6 +28,7 @@ import {
   isCheckoutEnabled,
   isSameOriginRequest,
   jsonResponse,
+  resolveReaiApiBaseUrl,
   verifyTurnstileToken,
   verifyWebhookHmac,
   withAssetHeaders,
@@ -364,4 +370,126 @@ test("worker-html and worker-response escape XSS/JSON-LD, build XML sitemaps, an
   );
   assert.match(assetRes.headers.get("Cache-Control") || "", /max-age=3600/);
   assert.equal(assetRes.headers.get("X-Content-Type-Options"), "nosniff");
+});
+
+test("createStaticSiteWorker handles www redirect, workers.dev robots, security headers, caching, and beforeRequest", async () => {
+  const worker = createStaticSiteWorker({
+    canonicalHost: "example.no",
+    beforeRequest: ({ url }) => (url.pathname === "/ping" ? new Response("pong") : null),
+  });
+  const env = {
+    ASSETS: {
+      fetch: async (req) => {
+        const p = new URL(req.url).pathname;
+        if (p === "/missing") return new Response("Not Found", { status: 404 });
+        return new Response("ok", { status: 200 });
+      },
+    },
+  };
+
+  const redir = await worker.fetch(new Request("https://www.example.no/menu?a=1"), env, {});
+  assert.equal(redir.status, 301);
+  assert.equal(redir.headers.get("Location"), "https://example.no/menu?a=1");
+  assert.match(redir.headers.get("Strict-Transport-Security") || "", /max-age=31536000/);
+
+  const robots = await worker.fetch(new Request("https://preview.respiro.workers.dev/robots.txt"), env, {});
+  assert.equal(robots.status, 200);
+  assert.match(await robots.text(), /Disallow: \//);
+  assert.equal(robots.headers.get("X-Robots-Tag"), "noindex, nofollow");
+
+  const page = await worker.fetch(new Request("https://example.no/"), env, {});
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("Cache-Control") || "", /max-age=300/);
+  assert.ok(page.headers.get("Content-Security-Policy"));
+  assert.equal(page.headers.get("X-Content-Type-Options"), "nosniff");
+
+  const asset = await worker.fetch(new Request("https://example.no/hero.avif"), env, {});
+  assert.match(asset.headers.get("Cache-Control") || "", /max-age=3600/);
+
+  const notFound = await worker.fetch(new Request("https://example.no/missing"), env, {});
+  assert.equal(notFound.status, 404);
+  assert.equal(notFound.headers.get("Cache-Control"), "no-store");
+
+  const hook = await worker.fetch(new Request("https://example.no/ping"), env, {});
+  assert.equal(await hook.text(), "pong");
+  assert.match(hook.headers.get("Strict-Transport-Security") || "", /max-age=31536000/);
+});
+
+test("finalizeResponse preserves custom headers while enforcing HSTS, baseline security headers, and workers.dev noindex", async () => {
+  const asset = new Response("body{}", {
+    status: 200,
+    headers: {
+      "Content-Type": "text/css; charset=utf-8",
+      "Referrer-Policy": "same-origin",
+      "X-Robots-Tag": "index, follow",
+    },
+  });
+  const finalized = finalizeResponse(asset, "https://preview.respiro.workers.dev/style.css", {
+    frameOptions: "DENY",
+    applyDefaultCsp: true,
+  });
+  assert.equal(finalized.status, 200);
+  assert.equal(await finalized.text(), "body{}");
+  assert.equal(finalized.headers.get("Content-Type"), "text/css; charset=utf-8");
+  assert.equal(finalized.headers.get("Referrer-Policy"), "same-origin", "preserves existing header by default");
+  assert.equal(finalized.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(finalized.headers.get("X-Frame-Options"), "DENY");
+  assert.ok(finalized.headers.get("Content-Security-Policy"));
+  assert.match(finalized.headers.get("Strict-Transport-Security") || "", /max-age=31536000/);
+  assert.equal(
+    finalized.headers.get("X-Robots-Tag"),
+    "noindex, nofollow",
+    "always overrides X-Robots-Tag on *.workers.dev",
+  );
+});
+
+test("createReaiClients wires Site API and opt-in Public API from canonical env bindings with safe fallback keys", async () => {
+  assert.deepEqual(REAI_ENV_BINDINGS, {
+    apiBaseUrl: "REAI_API_BASE_URL",
+    siteCredential: "REAI_SITE_CREDENTIAL",
+    publicApiToken: "REAI_API_TOKEN",
+    tenantId: "REAI_TENANT_ID",
+  });
+  assert.equal(resolveReaiApiBaseUrl({ REAI_API_BASE_URL: "https://app.reai.no/" }), "https://app.reai.no");
+  assert.throws(() => resolveReaiApiBaseUrl({ REAI_API_BASE_URL: "http://example.com" }), /https:\/\//);
+
+  // Storefront-only Worker (no Public API token)
+  const storefrontOnly = createReaiClients({
+    REAI_API_BASE_URL: "https://app.reai.no",
+    REAI_SITE_CREDENTIAL: "reai_site_demo",
+  });
+  assert.equal(storefrontOnly.hasSiteApi, true);
+  assert.equal(storefrontOnly.hasPublicApi, false);
+  assert.equal(storefrontOnly.publicApi, null);
+  assert.ok(storefrontOnly.site);
+
+  // Optional factory returns null cleanly
+  assert.equal(createPublicApiClientFromEnv({}, { optional: true }), null);
+  assert.equal(createSiteApiClientFromEnv({}, { optional: true }), null);
+
+  // Dual-API Worker with fallback legacy secret key bridge
+  /** @type {string[]} */
+  const seenAuth = [];
+  const dual = createReaiClients(
+    {
+      REAI_API_BASE_URL: "https://app.reai.no",
+      REAI_SITE_CREDENTIAL: "reai_site_demo",
+      SWAY_BILLING_READ: "legacy-public-token",
+    },
+    {
+      fallbackPublicApiTokenKeys: ["SWAY_BILLING_READ"],
+      fetch: async (_url, init = {}) => {
+        seenAuth.push(new Headers(init.headers).get("Authorization") || "");
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    },
+  );
+  assert.equal(dual.hasSiteApi, true);
+  assert.equal(dual.hasPublicApi, true);
+  assert.ok(dual.publicApi);
+  await dual.publicApi.get("/api/invoices");
+  assert.deepEqual(seenAuth, ["Bearer legacy-public-token"]);
 });
