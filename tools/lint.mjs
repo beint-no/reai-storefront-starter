@@ -17,30 +17,30 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import os from "node:os";
 import path from "node:path";
 
-const LINT_VERSION = "1.4.0";
+const LINT_VERSION = "1.5.1";
 const LINT_REPO = "beint-no/reai-site-examples";
 
 /** @type {Record<string, { asset: string, sha256: string }>} */
 const TARGETS = {
   "darwin-arm64": {
     asset: "reai-site-lint-darwin-arm64",
-    sha256: "0704b7515a5cf9eed1b5f5621ea3aafb8455c7b230818a97fbfd93a1e2c24f23",
+    sha256: "2600a08c22ba263d8e1d69dda296d4e4aaf27c8c28c145bb8502bcdd7b75dc9c",
   },
   "darwin-x64": {
     asset: "reai-site-lint-darwin-amd64",
-    sha256: "44420b576050308e94fede76502b71b11f7baa88f8d733c61d27ed26ea6b1c29",
+    sha256: "57c95e46eb2cd3dcbc585fea8066bdc55df399caebe6299ee7d28107b117270f",
   },
   "linux-x64": {
     asset: "reai-site-lint-linux-amd64",
-    sha256: "d1138513f4340da282efb05e05ec4d18682e2a5b2956fed4ab8a9f866d99859d",
+    sha256: "41cb3467ec5e276cebcccab45868c35ef76b0129f1f9320ffdbdddf97d758941",
   },
   "linux-arm64": {
     asset: "reai-site-lint-linux-arm64",
-    sha256: "8bbec5b31f5e52131d307194678f92867fba04071f69bcaa7069453d5cdab7c8",
+    sha256: "a581cb3a83a757aa940c80c91cba4da87d3afd2bfad7c5621bf468cac3347514",
   },
   "win32-x64": {
     asset: "reai-site-lint-windows-amd64.exe",
-    sha256: "cbb452d465f966732f793dae308e5fecad992c58da831a873e3aa6e91b9d7a9c",
+    sha256: "ffa8c27594c6545dbcca7350dda92f64c2c3ee63961f9cca14736c054936ff19",
   },
 };
 
@@ -73,7 +73,7 @@ const localGoDir = path.join(repoRoot, "tools", "reai-site-lint");
 if (existsSync(path.join(localGoDir, "main.go"))) {
   const goArgs = lintArgs.map((a, i, arr) => {
     const prev = arr[i - 1];
-    if (prev === "-dir" || prev === "--dir" || prev === "-root" || prev === "--root") {
+    if (prev === "-dir" || prev === "--dir" || prev === "-root" || prev === "--root" || prev === "-rendered-html" || prev === "--rendered-html") {
       return path.resolve(a);
     }
     return a;
