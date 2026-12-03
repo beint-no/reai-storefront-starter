@@ -2,7 +2,7 @@
   "package": "@reai/site-sdk",
   "version": "2.0.0",
   "files": {
-    "reai/client/index.mjs": "6abe087d5a91abcdac0743644f145df282da2627399e862ed68a947880638b8b",
+    "reai/client/index.mjs": "64685a01ea8f395f9418e8b4a440b98fc6759c1ffc2a7b4d3b8d1f12b5f0c583",
     "reai/client/package.json": "9d1ad83e9633653840c42e4ee7ab91d5b095dfe5a3244f813232f23cbdd94957",
     "reai/client/site-api.d.ts": "e7259840b536621c0024476462a6e252d3a62db303c176eb98478046d01d0fbd",
     "reai/sdk/browser/analytics.mjs": "d48cf863145d8daff0159b8630181e3ebc7031d23ee4a0fd97dae15b03b67778",
