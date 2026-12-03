@@ -7,7 +7,7 @@
  * - Forwards validated event batches through an injected callback (e.g. `client.ingestAnalyticsEvents(...)`).
  */
 
-import { isSameOriginRequest } from "./worker-checkout.mjs";
+import { isSameOriginRequest } from "./checkout.mjs";
 
 const MAX_BODY_BYTES = 32 * 1024;
 

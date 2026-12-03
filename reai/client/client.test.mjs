@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ReaiSiteClient } from "./client.mjs";
+import { ReaiSiteClient } from "./index.mjs";
 
 test("builds every Site API operation from the generated contract", async () => {
   const requests = [];

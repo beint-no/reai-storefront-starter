@@ -11,8 +11,8 @@
  *   shared edge caches.
  */
 
-import { ReaiSiteClient } from "../reai-site-client/client.mjs";
-import { ReaiPublicApiClient, createPublicApiClientFromEnv } from "./public-api-client.mjs";
+import { ReaiSiteClient } from "../../client/index.mjs";
+import { ReaiPublicApiClient, createPublicApiClientFromEnv } from "./public-api.mjs";
 
 const DEFAULT_API_BASE_URL = "https://app.reai.no";
 

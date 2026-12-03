@@ -3,7 +3,7 @@
  * Guarantees security headers, UTF-8 Content-Type, and `Cache-Control: no-store` on non-2xx responses.
  */
 
-import { applySecurityHeaders } from "./worker-security.mjs";
+import { applySecurityHeaders } from "./security.mjs";
 
 const STATIC_ASSET_RE =
   /\.(?:avif|css|ico|jpe?g|js|mjs|json|map|mp4|png|svg|webm|webp|woff2)$/i;
