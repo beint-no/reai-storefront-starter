@@ -332,6 +332,7 @@ export class ReaiSiteClient {
       ...operationHeaders,
       "Content-Type": "application/json",
     });
+    if (context?.locale) headers.set("Accept-Language", context.locale);
     return new SiteApiResponse(
       await this.#request(CHECKOUT_PATH, query, {
         method: "POST",
