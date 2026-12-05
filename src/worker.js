@@ -4,6 +4,7 @@ import {
   deriveCacheScope,
   escapeHtml,
   handleCanonicalRedirect,
+  searchCatalog,
 } from "../reai/sdk/index.mjs";
 import { storeContent } from "./store-content.js";
 import { language, ui } from "./ui-copy.js";
@@ -395,13 +396,13 @@ function page(site, store, title, body, status = 200, options = {}) {
   <div class="announcement">${escapeHtml(content.tagline)}</div>
   <header class="site-header shell">
     <a class="wordmark" href="/"><img src="/storefront-mark.svg" alt="" width="38" height="38">${escapeHtml(name)}</a>
-    <nav aria-label="${t.shop}"><a href="/collections/all">${t.shop}</a><a href="/collections">${t.collections}</a><a href="/pages/about">${t.about}</a><a href="/pages/contact">${t.contact}</a></nav><div class="header-actions">${languageMenu}<a class="cart-link" data-open-cart href="/cart" aria-haspopup="dialog">${t.cart} <span data-cart-count>0</span></a></div>
+    <nav aria-label="${t.shop}"><a href="/collections/all">${t.shop}</a><a href="/collections">${t.collections}</a><a href="/search">${t.search}</a><a href="/pages/about">${t.about}</a><a href="/pages/contact">${t.contact}</a></nav><div class="header-actions">${languageMenu}<a class="cart-link" data-open-cart href="/cart" aria-haspopup="dialog">${t.cart} <span data-cart-count>0</span></a></div>
   </header>
   <main id="main">${body}</main>
   ${newsletter(site, store)}
   <footer class="site-footer"><div class="shell footer-grid">
     <div class="footer-brand"><a class="wordmark" href="/"><img src="/storefront-mark.svg" alt="" width="38" height="38">${escapeHtml(name)}</a><p>${escapeHtml(content.aboutIntro)}</p></div>
-    <div><h2>${t.shop}</h2><a href="/collections/all">${t.allProducts}</a><a href="/collections">${t.collections}</a>${footerCollections}<a href="/cart">${t.yourCart}</a></div>
+    <div><h2>${t.shop}</h2><a href="/collections/all">${t.allProducts}</a><a href="/collections">${t.collections}</a><a href="/search">${t.search}</a>${footerCollections}<a href="/cart">${t.yourCart}</a></div>
     <div><h2>${t.help}</h2><a href="/pages/contact">${t.contact}</a><a href="/pages/shipping">${t.shipping}</a><a href="/pages/faq">${t.faq}</a><a href="/policies/returns">${t.returns}</a></div>
     <div><h2>${t.about}</h2><a href="/pages/about">${t.ourStory}</a>${contact}<a href="/policies/privacy">${t.privacy}</a><a href="/policies/terms">${t.terms}</a></div>
   </div><div class="shell footer-bottom"><span>© ${new Date().getUTCFullYear()} ${escapeHtml(legalName)}${config.organizationNumber ? ` · ${escapeHtml(config.organizationNumber)}` : ""}</span><span>${t.poweredBy} <a href="https://reai.no" rel="external">ReAI</a></span></div></footer>
@@ -535,6 +536,41 @@ function catalogGrid(products, store, availability = null) {
   if (!products.length)
     return `<p class="empty-state">${ui(store.locale).emptyProducts}</p>`;
   return `<div class="catalog-layout" data-catalog><aside>${renderCatalogFilters(products, store, locale, { explain: false, availability })}</aside><div>${renderCatalogTools(products, locale)}<div class="product-grid">${products.map((product) => card(product, store)).join("")}</div><p data-catalog-empty hidden></p></div></div>`;
+}
+
+function searchPage(site, store, query, matches) {
+  const t = ui(store.locale);
+  const trimmed = String(query || "").trim();
+  const marketInput = store.marketHandle
+    ? `<input type="hidden" name="market" value="${escapeHtml(store.marketHandle)}">`
+    : "";
+  const localeInput = store.locale
+    ? `<input type="hidden" name="locale" value="${escapeHtml(store.locale)}">`
+    : "";
+  const resultsBody = !trimmed
+    ? `<p class="lead">${t.searchPrompt}</p>`
+    : matches.length
+      ? `<p class="lead" role="status">${matches.length} ${t.searchResults} “${escapeHtml(trimmed)}”</p><div class="product-grid">${matches.map((product) => card(product, store)).join("")}</div>`
+      : `<p class="empty-state" role="status">${t.searchNoResults} “${escapeHtml(trimmed)}”.</p>`;
+  return page(
+    site,
+    store,
+    trimmed ? `${t.search}: ${trimmed}` : t.search,
+    `<section class="shell inner-page">
+      <a class="breadcrumb" href="/collections/all">${t.backAllProducts}</a>
+      <span class="eyebrow">${t.search}</span>
+      <h1>${t.search}</h1>
+      <form class="search-form" action="${escapeHtml((store.basePath || "") + "/search")}" method="get" role="search">
+        ${marketInput}${localeInput}
+        <label class="skip-link" for="store-search-input">${t.search}</label>
+        <input id="store-search-input" name="q" type="search" value="${escapeHtml(trimmed)}" placeholder="${escapeHtml(t.searchPlaceholder)}" maxlength="200" autocomplete="off">
+        <button class="button" type="submit">${t.search}</button>
+      </form>
+      ${resultsBody}
+    </section>`,
+    200,
+    { cacheable: false },
+  );
 }
 
 function productPage(site, store, product, requestedVariant) {
@@ -915,6 +951,8 @@ function isKnownGetRoute(pathname) {
       "/collections/",
       "/collections/all",
       "/collections/all/",
+      "/search",
+      "/search/",
       "/cart",
       "/cart/",
       "/checkout/complete",
@@ -1117,7 +1155,7 @@ export default {
       headers.set("strict-transport-security", "max-age=31536000");
     if (
       url.hostname.endsWith(".workers.dev") ||
-      /^\/cart\/?$/.test(url.pathname) ||
+      /^\/(?:cart|search)\/?$/.test(url.pathname) ||
       url.pathname.startsWith("/checkout/") ||
       response.status !== 200
     ) {
@@ -1163,7 +1201,7 @@ async function handle(request, env, url, ctx) {
     return new Response(
       disallowAll
         ? "User-agent: *\nDisallow: /\n"
-        : `User-agent: *\nAllow: /\nDisallow: /cart\nDisallow: /checkout/\nDisallow: /reai/\nDisallow: /catalog.json\nSitemap: ${url.origin}${basePath}/sitemap.xml\n`,
+        : `User-agent: *\nAllow: /\nDisallow: /cart\nDisallow: /search\nDisallow: /checkout/\nDisallow: /reai/\nDisallow: /catalog.json\nSitemap: ${url.origin}${basePath}/sitemap.xml\n`,
       {
         headers: {
           ...SECURITY_HEADERS,
@@ -1604,6 +1642,17 @@ async function handle(request, env, url, ctx) {
         context,
       );
       return allProductsPage(site, store, entries);
+    }
+    if (/^\/search\/?$/.test(url.pathname)) {
+      const q = url.searchParams.get("q") || "";
+      const { items: matches } = searchCatalog(store.products || [], q, {
+        collections: store.collections || [],
+        limit: 48,
+      });
+      if (matches.length) {
+        await loadAvailability(client, matches, context);
+      }
+      return searchPage(site, store, q, matches);
     }
     if (/^\/cart\/?$/.test(url.pathname)) return cartPage(site, store);
     if (/^\/checkout\/complete\/?$/.test(url.pathname)) {
