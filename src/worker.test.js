@@ -1008,3 +1008,26 @@ test("isolates site and storefront edge cache entries across stores sharing cach
   assert.match(rotatedHtml, /Tezzy Cap/);
   assert.doesNotMatch(rotatedHtml, /Oliven Oil/);
 });
+
+test("redirects www to apex by default and respects REAI_CANONICAL_HOST", async () => {
+  const defaultRes = await worker.fetch(
+    new Request("https://www.example.no/products/lamp?v=1"),
+    {},
+  );
+  assert.equal(defaultRes.status, 301);
+  assert.equal(defaultRes.headers.get("location"), "https://example.no/products/lamp?v=1");
+  assert.match(defaultRes.headers.get("strict-transport-security") || "", /max-age=/);
+
+  const explicitApex = await worker.fetch(
+    new Request("https://www.example.no/cart"),
+    { REAI_CANONICAL_HOST: "example.no" },
+  );
+  assert.equal(explicitApex.status, 301);
+  assert.equal(explicitApex.headers.get("location"), "https://example.no/cart");
+
+  const explicitWww = await worker.fetch(
+    new Request("https://www.example.no/health"),
+    { REAI_CANONICAL_HOST: "www.example.no" },
+  );
+  assert.equal(explicitWww.status, 200);
+});
