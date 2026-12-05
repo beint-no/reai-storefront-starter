@@ -35,6 +35,13 @@ export { assertSafeCheckoutUrl, isCheckoutEnabled, isSameOriginRequest } from ".
 export { verifyTurnstileToken } from "./worker/turnstile.mjs";
 export { handleAnalyticsIngest } from "./worker/analytics.mjs";
 export { DEFAULT_STATIC_CSP, createStaticSiteWorker } from "./worker/static.mjs";
+export {
+  foldNordicAscii,
+  normalizeSearchText,
+  searchCatalog,
+  searchItems,
+  tokenizeSearchQuery,
+} from "./shared/search.mjs";
 export { createStorefrontAnalytics } from "./browser/analytics.mjs";
 export { clear, el, mount } from "./browser/dom.mjs";
 export { loadTurnstileApi, mountTurnstileWidget } from "./browser/turnstile.mjs";

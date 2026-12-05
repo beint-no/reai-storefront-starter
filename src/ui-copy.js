@@ -94,6 +94,11 @@ const copy = {
     image: "Vis bilde",
     noMatches:
       "Ingen produkter passer til valgene. Fjern et filter for å se flere.",
+    search: "Søk",
+    searchPlaceholder: "Søk etter produkter, merke eller SKU…",
+    searchPrompt: "Skriv et søkeord for å søke i produktkatalogen.",
+    searchResults: "treff for",
+    searchNoResults: "Ingen produkter matchet søket",
   },
   en: {
     meta: "Explore products and collections at",
@@ -183,6 +188,11 @@ const copy = {
     images: "Product images",
     image: "View image",
     noMatches: "No products match your choices. Remove a filter to see more.",
+    search: "Search",
+    searchPlaceholder: "Search products, brand, or SKU…",
+    searchPrompt: "Enter a keyword to search the product catalog.",
+    searchResults: "results for",
+    searchNoResults: "No products matched",
   },
 };
 

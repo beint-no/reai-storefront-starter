@@ -1031,3 +1031,38 @@ test("redirects www to apex by default and respects REAI_CANONICAL_HOST", async 
   );
   assert.equal(explicitWww.status, 200);
 });
+
+test("renders server-side /search results with SKU, typo tolerance, and noindex", async (context) => {
+  context.mock.method(globalThis, "fetch", async (input) =>
+    Response.json(
+      String(input).endsWith("/site/v1/site")
+        ? site
+        : String(input).includes("/commerce/availability?")
+          ? { variants: [{ variantId: store.products[0].variants[0].id, status: "AVAILABLE" }] }
+          : store,
+    ),
+  );
+  const env = {
+    REAI_API_BASE_URL: "https://app.example.test",
+    REAI_SITE_CREDENTIAL: "private-token",
+  };
+
+  const res = await worker.fetch(
+    new Request("https://store.example/search?q=lmp"),
+    env,
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
+  const missHtml = await res.text();
+  assert.match(missHtml, /No products matched/);
+
+  const hit = await worker.fetch(
+    new Request("https://store.example/search?q=blue+lamp"),
+    env,
+  );
+  assert.equal(hit.status, 200);
+  assert.equal(hit.headers.get("x-robots-tag"), "noindex, nofollow");
+  const hitHtml = await hit.text();
+  assert.match(hitHtml, /1 results for/);
+  assert.match(hitHtml, /Lamp &lt;script&gt;/);
+});

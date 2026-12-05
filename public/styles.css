@@ -912,5 +912,24 @@ button.button { border: 0; cursor: pointer; font-family: inherit; }
 .turnstile-widget:empty {
   display: none;
 }
-
-/* Everyday uses the default green, warm neutral and three-column design. */
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  max-width: 36rem;
+  margin-bottom: 2rem;
+}
+.search-form input[type="search"] {
+  flex: 1 1 16rem;
+  min-height: 2.9rem;
+  padding: .65rem .9rem;
+  border: 1px solid #b5c5bb;
+  border-radius: 3px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.search-form .button {
+  margin-top: 0;
+  justify-content: center;
+}
