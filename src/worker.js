@@ -3,6 +3,7 @@ import {
   createReaiClients,
   deriveCacheScope,
   escapeHtml,
+  handleCanonicalRedirect,
 } from "../reai/sdk/index.mjs";
 import { storeContent } from "./store-content.js";
 import { language, ui } from "./ui-copy.js";
@@ -1089,6 +1090,23 @@ export default {
     ) {
       url.protocol = "https:";
       return Response.redirect(url.href, 308);
+    }
+    const configuredCanonical = String(env.REAI_CANONICAL_HOST || "")
+      .trim()
+      .toLowerCase();
+    if (configuredCanonical && !configuredCanonical.startsWith("www.")) {
+      const redirect = handleCanonicalRedirect(request, {
+        canonicalHost: configuredCanonical,
+      });
+      if (redirect) return redirect;
+    } else if (
+      !configuredCanonical &&
+      url.hostname.toLowerCase().startsWith("www.")
+    ) {
+      const redirect = handleCanonicalRedirect(request, {
+        canonicalHost: url.hostname.slice(4),
+      });
+      if (redirect) return redirect;
     }
     const response = await handle(request, env, url, ctx);
     const headers = new Headers(response.headers);
